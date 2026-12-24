@@ -26,7 +26,7 @@ export class Vehicle {
     this.p = new Vector3(); this.v = new Vector3(); this.q = new Quaternion(); this.w = new Vector3();
     this.up = new Vector3(0, 1, 0); this.fwd = new Vector3(0, 0, 1); this.left = new Vector3(1, 0, 0);
     this.comp = [0.1, 0.1, 0.1, 0.1]; this.hit = [true, true, true, true]; this.spin = [0, 0, 0, 0]; this.slip = 0; this.wheelspin = 0;
-    this.input = { steer: 0, lean: 0, gas: 0, brake: 0 }; this.steer = 0; this.rpm = 0.15; this.gear = 1; this.events = []; this.ai = false;
+    this.input = { steer: 0, lean: 0, gas: 0, brake: 0 }; this.steer = 0; this.lean = 0; this.flipT = 0; this.rpm = 0.15; this.gear = 1; this.events = []; this.ai = false;
     this.k = 0; this.prog = 0; this.reset(0, 0, 0);
   }
   reset(x, z, yaw, k) {
@@ -42,7 +42,7 @@ export class Vehicle {
 
   step(dt) {
     const { p, v, q, w, up, fwd, left, spec, world, input } = this, hf = world.hf;
-    this.axes(); this.steer = damp(this.steer, input.steer, 11, dt);
+    this.axes(); this.steer = damp(this.steer, input.steer, 11, dt); this.lean = damp(this.lean, input.lean * Math.abs(input.lean) ** 0.6, 7, dt);
     const crashed = this.crashed > 0, vf = v.dot(fwd), sp = Math.abs(vf);
     _acc.set(0, -G, 0); _tau.set(0, 0, 0); // world-space force and torque accumulators
     let contacts = 0, rear = 0, impact = 0, slip = 0;
@@ -87,23 +87,24 @@ export class Vehicle {
       let want = this.steer * Math.min(sp * 0.62, aLat / Math.max(sp, 1), 2.7) * (vf < -0.5 ? -1 : 1);
       if (brake > 0.3 && sp > 6) want *= 1.35;
       T(up, clamp((want - wy) * 10, -22, 22) * I[1] * Math.max(0.35, frac));
-      T(left, input.lean * 2.6 * (vf > 1 ? 1 : 0.2) - wx * 1.4 * frac); T(fwd, -wz * 1.3 * frac);
+      T(left, this.lean * 1.2 * (vf > 1 ? 1 : 0.2) - wx * 1.4 * frac); T(fwd, -wz * 1.3 * frac);
       // keep wheelies and stoppies from looping out
       hf.normal(p.x, p.z, _n, 1); const pitch = fwd.dot(_n); if (pitch > 0.5 && vf > 0) T(left, (pitch - 0.5) * 26); if (pitch < -0.45) T(left, (pitch + 0.45) * 26);
       const roll = left.dot(_n); if (Math.abs(roll) > 0.35) T(fwd, -(Math.abs(roll) - 0.35) * Math.sign(roll) * 22);
       // preload: pull back to load the shocks, let go (or push forward) at the lip to pop
       if (input.lean < -0.45 && vf > 3) this.preload = Math.min(1, this.preload + dt * 1.9);
-      else if (this.preload > 0) { if (this.preload > 0.25 && contacts >= 2) { v.addScaledVector(up, this.preload * 3.6); this.emit('pop', { power: this.preload }); } this.preload = 0; }
+      else if (this.preload > 0) { if (this.preload > 0.25 && contacts >= 2) { v.addScaledVector(up, this.preload * 2.8); this.emit('pop', { power: this.preload }); } this.preload = 0; }
     }
     if (contacts) {
       if (wasAir > 0.28 && !crashed) this.landing(impact, contacts);
       this.air = 0; this.lastAir += dt; if (contacts >= 3) { this.flip = this.spinY = 0; }
     } else {
-      if (this.air === 0) { this.takeoff.x = p.x; this.takeoff.z = p.z; this.airPeak = 0; this.airTricks = []; this.flip = this.spinY = 0; if (this.preload > 0.25) { v.addScaledVector(up, this.preload * 2.1); this.emit('pop', { power: this.preload }); } this.preload = 0; }
+      if (this.air === 0) { this.takeoff.x = p.x; this.takeoff.z = p.z; this.airPeak = 0; this.airTricks = []; this.flip = this.spinY = 0; if (this.preload > 0.25) { v.addScaledVector(up, this.preload * 1.7); this.emit('pop', { power: this.preload }); } this.preload = 0; }
       this.air += dt; this.lastAir = 0; this.airPeak = Math.max(this.airPeak, p.y - COM_H - hf.height(p.x, p.z));
       if (!crashed) this.airControl(dt, wx, wy, wz, T);
       this.flip += wx * dt; this.spinY += wy * dt;
     }
+    if (contacts) this.flipT = 0;
     this.grounded = contacts;
     if (crashed) { this.crashed += dt; w.multiplyScalar(Math.exp(-0.7 * dt)); }
     // integrate
@@ -121,18 +122,20 @@ export class Vehicle {
 
   airControl(dt, wx, wy, wz, T) {
     const { input, trick } = this, hold = trick && trick.t > 0.05;
-    const lean = hold ? 0 : input.lean, st = hold ? 0 : this.steer;
-    if (Math.abs(lean) > 0.3 && this.air > 0.08) T(this.left, clamp(lean * 5.4 * this.spec.air - wx, -6, 6) * 6 * I[0]);
+    const lean = hold ? 0 : this.lean, st = hold ? 0 : this.steer;
+    // up/down only trims the nose; keeping the stick at full travel commits to a flip
+    this.flipT = !hold && Math.abs(input.lean) > 0.85 ? this.flipT + dt : 0; const commit = clamp((this.flipT - 0.3) / 0.2);
+    if (commit > 0) T(this.left, clamp(Math.sign(input.lean) * 5.4 * this.spec.air * commit - wx, -6, 6) * 6 * I[0]);
     if (Math.abs(st) > 0.3) { T(this.up, (st * 3.3 * this.spec.air - wy) * 5 * I[1]); T(this.fwd, (-st * 0.9 - wz) * 4 * I[2]); }
     // self-levelling toward the landing slope when the stick is centred
-    const free = Math.abs(lean) <= 0.3, straight = Math.abs(st) <= 0.3;
+    const free = commit === 0, straight = Math.abs(st) <= 0.3;
     if ((free || straight) && !hold) {
       const { p, v, up, fwd } = this, hf = this.world.hf; let t = 0, y = p.y, vy = v.y;
       while (t < 2.4) { t += 0.08; vy -= G * 0.08; y += vy * 0.08; if (y - COM_H < hf.height(p.x + v.x * t, p.z + v.z * t)) break; }
       hf.normal(p.x + v.x * t, p.z + v.z * t, _n, 1.2);
       _t.crossVectors(up, _n); if (up.dot(_n) < -0.95) _t.copy(this.left);
       const inv = clamp((up.y + 1) / 2, 0.25, 1), gain = (this.ai ? 26 : 17) * inv, soon = clamp(1.5 - t * 0.6, 0.5, 1);
-      if (free) T(this.left, (_t.dot(this.left) * gain * soon - wx * 6) * I[0]);
+      if (free) T(this.left, ((_t.dot(this.left) + lean * 0.3) * gain * soon - wx * 6) * I[0]);
       if (straight) { T(fwd, (_t.dot(fwd) * gain * soon - wz * 6) * I[2]);
         const hv = Math.hypot(v.x, v.z); if (hv > 3 && up.y > 0.3) T(this.up, (clamp(angleDiff(Math.atan2(v.x, v.z), this.yaw), -1, 1) * 9 - wy * 5) * I[1]); else T(this.up, -wy * 3 * I[1]); }
     }

@@ -14,10 +14,18 @@ export class Audio {
       this.sfx = c.createGain(); this.sfx.connect(this.master); this.world = c.createGain(); this.world.connect(this.master); this.verb = c.createConvolver(); this.verb.buffer = this.impulse(1.9); this.wet = c.createGain(); this.wet.gain.value = 0; this.world.connect(this.verb); this.sfx.connect(this.verb); this.verb.connect(this.wet).connect(this.master);
       this.make();
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    // phones: play through the media channel so the silent switch does not mute the game
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; else if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) this.keepAlive(); } catch { /* unsupported */ }
+    if (this.ctx.state !== 'running' && !this.held) this.ctx.resume().catch(() => {}); // iOS also reports "interrupted"
   }
   setMuted(m) { this.muted = m; if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.03); }
-  suspend(p) { if (this.ctx) p ? this.ctx.suspend().catch(() => {}) : this.ctx.resume().catch(() => {}); }
+  keepAlive() { // older iOS: a silent looping media element moves Web Audio to the media channel
+    if (!this.el) { const n = 8000, b = new Uint8Array(44 + n).fill(128), d = new DataView(b.buffer), w = (o, s) => [...s].forEach((c, i) => { b[o + i] = c.charCodeAt(0); }); w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true); const e = this.el = document.createElement('audio'); e.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); e.loop = true; e.setAttribute('playsinline', ''); }
+    if (this.el.paused && !this.held) this.el.play().catch(() => {});
+  }
+  /** A throttle blip, so the player hears straight away that sound works. */
+  async rev(spec) { this.unlock(); if (!this.ctx) return; await this.samples(); const set = await this.prepare(spec), c = this.ctx, q = set[4], s = c.createBufferSource(), g = c.createGain(), t = c.currentTime + 0.03, r = s.playbackRate; s.buffer = q.buf; s.loop = true; r.setValueAtTime(0.45, t); r.linearRampToValueAtTime(1.5, t + 0.45); r.linearRampToValueAtTime(0.42, t + 1.5); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.8, t + 0.12); g.gain.setValueAtTime(0.8, t + 0.5); g.gain.linearRampToValueAtTime(0, t + 1.6); s.connect(g).connect(this.sfx); s.start(t); s.stop(t + 1.7); }
+  suspend(p) { this.held = !!p; if (this.el) p ? this.el.pause() : this.el.play().catch(() => {}); if (this.ctx) p ? this.ctx.suspend().catch(() => {}) : this.ctx.resume().catch(() => {}); }
   buffer(f, sec, ch = 1) { const c = this.ctx, b = c.createBuffer(ch, Math.max(1, (sec * c.sampleRate) | 0), c.sampleRate); for (let k = 0; k < ch; k++) f(b.getChannelData(k), c.sampleRate, k); return b; }
   impulse(sec) { return this.buffer((d, sr, k) => { const r = rng(k + 3); let lp = 0; for (let i = 0; i < d.length; i++) { const t = i / d.length, w = r() * 2 - 1; lp += (w - lp) * (0.5 - t * 0.38); d[i] = lp * (1 - t) ** 2.6 * (i < sr * 0.03 ? 0.2 : 1); } for (const [ms, a] of [[61, 0.5], [97, 0.4], [143, 0.3], [210, 0.2]]) d[(ms * sr / 1000 + k * 170) | 0] += a; }, sec, 2); }
   make() {
@@ -39,8 +47,9 @@ export class Audio {
   click() { this.play('clunk', 0.16, 1.7); }
   /** Fetch the recorded loops early; decoding waits for the audio context. */
   preload() { return this.pack ||= fetch(new URL('../assets/sounds.json', import.meta.url)).then(r => r.json()).catch(() => null); }
-  async samples() {
-    if (this.sampled) return; this.sampled = true; const p = await this.preload(); if (!p) return;
+  samples() { return this.sampled ||= this.decode(); }
+  async decode() {
+    const p = await this.preload(); if (!p) return;
     try {
       const raw = atob(p.mp3), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i); const all = await new Promise((ok, no) => this.ctx.decodeAudioData(u8.buffer, ok, no)), sr = all.sampleRate, src = all.getChannelData(0);
       // every loop is stored with wrapped margins, so any window of its exact length is seamless

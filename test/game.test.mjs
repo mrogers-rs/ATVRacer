@@ -26,7 +26,8 @@ function jump(input, stop = Infinity) { // hit the first kicker at Skyline flat 
 }
 test('a level jump lands clean', () => { const e = jump({}, 0); assert.equal(e.type, 'land'); assert.equal(e.flips, 0); assert.ok(e.dist > 15); });
 test('holding back does a backflip', () => { const e = jump({ lean: -1 }); assert.equal(e.type, 'land'); assert.equal(e.flips, 1); assert.equal(e.back, true); });
-test('half a flip ends on your head', () => assert.equal(jump({ lean: -1 }, 0.55).type, 'crash'));
+test('a light or brief pull only trims the nose', () => { for (const e of [jump({ lean: -0.7 }), jump({ lean: 0.7 }), jump({ lean: -1 }, 0.3)]) { assert.equal(e.type, 'land'); assert.equal(e.flips, 0); } });
+test('half a flip ends on your head', () => assert.equal(jump({ lean: -1 }, 0.95).type, 'crash'));
 test('gas plus stick up in the air is a Superman, and must be released to land', () => { const e = jump({ lean: 1, gas: 1 }, 0.6); assert.equal(e.type, 'land'); assert.equal(e.tricks[0].name, 'Superman'); assert.equal(jump({ lean: 1, gas: 1 }).type, 'crash'); });
 test('combos multiply and repeats fade', () => { const e = { tricks: [{ name: 'Superman', hold: 0.5 }], flips: 1, back: true, spins: 0, air: 2, clean: true, dist: 30, peak: 7 }, seen = new Map(), a = scoreLanding(e, seen), b = scoreLanding(e, seen); assert.equal(a.mult, 2); assert.ok(b.total < a.total); assert.ok(jumpScore(e, a) > a.total); });
 test('formatting and season', () => { assert.equal(fmt(65.5), '1:05.50'); assert.equal(ordinal(1), '1st'); assert.equal(ordinal(11), '11th'); for (const id of SERIES) assert.ok(venueById(id)); });
