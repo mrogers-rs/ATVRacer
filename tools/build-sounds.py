@@ -94,4 +94,4 @@ c=x[int(54.6*SR):int(62*SR)].copy();n=len(c);c*=np.minimum(1,np.arange(n)/(SR*.5
 z=np.concatenate(out);print('sec',len(z)/SR)
 w=wave.open(SRC+'/all.wav','wb');w.setnchannels(1);w.setsampwidth(2);w.setframerate(SR);w.writeframes((np.clip(z,-.98,.98)*32767).astype('<i2').tobytes());w.close()
 subprocess.run(['ffmpeg','-v','error','-y','-i',SRC+'/all.wav','-ac','1','-ar','32000','-c:a','libmp3lame','-b:a','80k','-write_xing','0',SRC+'/all.mp3'],check=True)
-json.dump(dict(loops=meta,mp3=base64.b64encode(open(SRC+'/all.mp3','rb').read()).decode()),open(os.path.join(os.path.dirname(__file__),'../assets/sounds.json'),'w'),separators=(',',':'))
+json.dump(dict(loops=meta,mp3=base64.b64encode(open(SRC+'/all.mp3','rb').read()).decode()),open(os.path.join(os.path.dirname(__file__),'../public/assets/sounds.json'),'w'),separators=(',',':'))

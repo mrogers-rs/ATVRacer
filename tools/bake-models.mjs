@@ -1,6 +1,6 @@
 // Sculpts, simplifies and packs all ATV and rider meshes into assets/models.txt. Run: npm install && npm run bake
 import fs from 'node:fs'; import { MeshoptSimplifier as MS } from 'meshoptimizer/simplifier';
-import { Builder } from '../js/kit.js'; import { atvRecipes } from '../js/atvmodel.js'; import { riderGeometry } from '../js/rider.js';
+import { Builder } from '../public/js/kit.js'; import { atvRecipes } from '../public/js/atvmodel.js'; import { riderGeometry } from '../public/js/rider.js';
 await MS.ready;
 let err = 0.001, wN = 0.012;
 const reduce = (s, detail) => {
@@ -24,4 +24,4 @@ for (const [name, g] of list) {
   m.wide = n > 65535; m.idx = put(m.wide ? Uint32Array.from(g.index.array) : Uint16Array.from(g.index.array)); head.push(m); console.log(name.padEnd(20), String(g.index.count / 3).padStart(7), 'tris', String(n).padStart(7), 'verts');
 }
 const h = Buffer.from(JSON.stringify(head)), len = Buffer.alloc(4); len.writeUInt32LE(h.length); const pre = 4 + h.length, pad = Buffer.alloc((4 - pre % 4) % 4);
-fs.writeFileSync(new URL('../assets/models.txt', import.meta.url), Buffer.concat([len, h, pad, ...chunks]).toString('base64')); console.log('models.txt', ((pre + off) / 1024).toFixed(0) + ' KB');
+fs.writeFileSync(new URL('../public/assets/models.txt', import.meta.url), Buffer.concat([len, h, pad, ...chunks]).toString('base64')); console.log('models.txt', ((pre + off) / 1024).toFixed(0) + ' KB');

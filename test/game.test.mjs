@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { VENUES, venueById } from '../js/venues.js';
-import { buildWorld } from '../js/world.js';
-import { Vehicle, Driver, collide, STEP } from '../js/physics.js';
-import { ATVS } from '../js/specs.js';
-import { scoreLanding, jumpScore, fmt, ordinal, SERIES } from '../js/modes.js';
+import { VENUES, venueById } from '../public/js/venues.js';
+import { buildWorld } from '../public/js/world.js';
+import { Vehicle, Driver, collide, STEP } from '../public/js/physics.js';
+import { ATVS } from '../public/js/specs.js';
+import { scoreLanding, jumpScore, fmt, ordinal, SERIES } from '../public/js/modes.js';
 
 for (const venue of VENUES) test(`rivals can lap ${venue.name}`, () => {
   const w = buildWorld(venue), P = w.path, n = 4, rs = [];

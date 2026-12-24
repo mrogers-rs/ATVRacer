@@ -42,16 +42,16 @@ Gamepads work too.
 
 ## Deploy to Cloudflare Pages
 
-Connect the repository, leave the build command empty and set the output directory to `/`.
+Every push to `main` publishes to Cloudflare Pages. Framework preset: None. Build command: empty. Output directory: `public`.
 
 ## Code
 
-- `js/main.js` app shell, `js/session.js` one race or outing, `js/modes.js` rules and scoring, `js/ui.js` menus and HUD
-- `js/venues.js` venue definitions, `js/world.js` terrain and track generation
-- `js/physics.js` vehicle physics, tricks and AI, `js/specs.js` ATVs, paints and rivals
-- `js/atvmodel.js`, `js/rider.js` sculpted models. After changing them run `npm install` and `npm run bake` to regenerate `assets/models.txt`
-- `js/terrain.js`, `js/scenery.js`, `js/stadium.js`, `js/stage.js`, `js/fx.js` rendering
-- `js/audio.js`, `js/enginesynth.js` sound. Engines and crowd come from field recordings (`tools/build-sounds.py`), impacts and surface noise are synthesised
+- `public/js/main.js` app shell, `public/js/session.js` one race or outing, `public/js/modes.js` rules and scoring, `public/js/ui.js` menus and HUD
+- `public/js/venues.js` venue definitions, `public/js/world.js` terrain and track generation
+- `public/js/physics.js` vehicle physics, tricks and AI, `public/js/specs.js` ATVs, paints and rivals
+- `public/js/atvmodel.js`, `public/js/rider.js` sculpted models. After changing them run `npm install` and `npm run bake` to regenerate `public/assets/models.txt`
+- `public/js/terrain.js`, `public/js/scenery.js`, `public/js/stadium.js`, `public/js/stage.js`, `public/js/fx.js` rendering
+- `public/js/audio.js`, `public/js/enginesynth.js` sound. Engines and crowd come from field recordings (`tools/build-sounds.py`), impacts and surface noise are synthesised
 
 ```bash
 npm test
@@ -62,6 +62,6 @@ npm test
 - [three.js](https://threejs.org), MIT
 - Ground textures and skies: Texture Haven, CC0 Textures and HDRI Haven (now Poly Haven and ambientCG), CC0, by way of the `aframe-enviropacks` package
 - Engine and crowd recordings from Freesound, all CC0: QUAD ride (monosfera), Yamaha Tenere 250 (Singular_Estudio), CRM 250 onboard (martian), Harley Davidson RoadKing (valeriocn), Millerntor Stadium crowd (itmightgetloud)
-- Barlow Condensed, SIL Open Font License (`assets/fonts/OFL.txt`)
+- Barlow Condensed, SIL Open Font License (`public/assets/fonts/OFL.txt`)
 
 Riders, machines, venues and sponsors are fictional.
