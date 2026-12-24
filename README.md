@@ -22,7 +22,7 @@ Then open the address it prints. Any static file server works.
 | Big Air | Five jumps scored on distance, height and style |
 | Free Ride | No rules |
 
-Venues: Ironworks Arena, Sundown Bowl and Skyline Park (stadiums); Red Mesa, Timber Ridge, Saltwind Dunes and Frostline Pass (outdoor).
+Venues: Ironworks Arena, Sundown Bowl and Skyline Park (stadiums); Red Mesa, Timber Ridge, Saltwind Dunes and Frostline Pass (outdoor); and Pike's Peak, a one-way hill climb from pavement to dirt to snow (Quick Race, Time Trial and Free Ride).
 
 ## Controls
 

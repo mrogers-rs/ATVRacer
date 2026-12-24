@@ -1,6 +1,23 @@
 // Venue definitions. Stadium paths are polygons with corner radii [x, z, r];
 // outdoor paths are closed splines through [x, z]. Units are metres.
+/** Mountain road: long sweeping legs round the peak, joined by hairpins, then a spiral to the summit. */
+function climb() {
+  const pts = [], STEP = 9; let r = 334, a = -2.2, dir = 1, s = 0;
+  const run = (L, c, amp) => { for (let q = 0; q < L; q += STEP) { r -= c * STEP; a += dir * STEP / r; s += STEP; const o = Math.sin(s / 34) * amp * Math.max(0, Math.min(1, q / 70, (L - q) / 70)); pts.push([Math.cos(a) * (r + o), Math.sin(a) * (r + o)]); } };
+  const hairpin = R => { const cx = Math.cos(a) * (r - R), cz = Math.sin(a) * (r - R); for (let t = 0.4; t < 2.9; t += 0.46) { const g = a + dir * t; pts.push([cx + Math.cos(g) * R, cz + Math.sin(g) * R]); } r -= 2 * R; dir = -dir; };
+  run(1060, 0.029, 9); hairpin(18); run(420, 0.034, 5); hairpin(17); run(800, 0.04, 10); hairpin(17); run(400, 0.036, 5); hairpin(17); run(560, 0.095, 3);
+  return pts;
+}
+
 export const VENUES = [
+  {
+    id: 'pikespeak', name: "Pike's Peak", kind: 'outdoor', blurb: 'One run to the summit: pavement, dirt, then snow',
+    seed: 41, laps: 1, width: 12, sky: 'day', biome: 'alpine', open: true, modes: ['race', 'trial', 'free'], alt: [4115, 14115], rise: 235,
+    zones: [0.3, 0.64], // share of the climb where pavement turns to dirt, and dirt to snow
+    pts: climb(),
+    light: { sun: [-0.5, 0.52, 0.42], color: 0xffeed6, power: 3.8, env: 0.95, exposure: 0.92 },
+    fog: [0xb4c4d2, 0.0011], ground: 'alpine', tint: [0.86, 0.62, 0.48], dust: 0xa88268, ambience: 'wind', snowfall: true,
+  },
   {
     id: 'ironworks', name: 'Ironworks Arena', kind: 'stadium', blurb: 'Tight night supercross under the lights',
     seed: 11, laps: 3, width: 10.5, floor: [88, 54], sky: 'night',

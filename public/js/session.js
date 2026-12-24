@@ -1,6 +1,6 @@
 // One outing at a venue: builds the scene, runs physics, rules, camera, effects and HUD.
 import * as THREE from 'three';
-import { buildWorld } from './world.js';
+import { buildWorld, surfaceAt } from './world.js';
 import { Terrain, Grass, makeWater, heightTexture } from './terrain.js';
 import { Stage } from './stage.js';
 import { Scenery } from './scenery.js';
@@ -18,10 +18,10 @@ export class Session {
 
   async build(progress) {
     const { app, cfg } = this, v = cfg.venue, R = app.renderer, q = app.quality; progress(0.1, 'Shaping the track'); await tick();
-    const w = this.world = buildWorld(v); progress(0.35, 'Loading ground'); const G = { stadium: ['dirt'], desert: ['sand', 'dirt'], forest: ['forest', 'moss', 'dirt', 'grass'], dunes: ['snow', 'sand'], snow: ['snow', 'moss', 'dirt'] }[v.ground], names = new Set(G.flatMap(n => [n, n + '_n'])); if (w.outdoor) for (const n of ['bark', ...(v.biome === 'dunes' ? ['sand', 'sand_n'] : [])]) names.add(n);
+    const w = this.world = buildWorld(v); this.surf = {}; progress(0.35, 'Loading ground'); const G = { alpine: ['forest', 'moss', 'dirt', 'grass', 'snow'], stadium: ['dirt'], desert: ['sand', 'dirt'], forest: ['forest', 'moss', 'dirt', 'grass'], dunes: ['snow', 'sand'], snow: ['snow', 'moss', 'dirt'] }[v.ground], names = new Set(G.flatMap(n => [n, n + '_n'])); if (w.outdoor) for (const n of ['bark', ...(v.biome === 'dunes' ? ['sand', 'sand_n'] : [])]) names.add(n);
     const [tex, sky] = await Promise.all([app.textures([...names]), app.sky(v.sky)]); const noise = app.noise; progress(0.5, 'Packing dirt'); await tick();
     this.stage = new Stage(R, this.scene, v, sky, q > 0.7 ? 2048 : 1024); this.terrain = new Terrain(w, tex, noise); this.scene.add(this.terrain.group); await tick();
-    if (w.outdoor) { this.hTex = heightTexture(w); const kind = { forest: 'forest', desert: 'desert', dunes: 'dunes' }[v.biome]; if (kind) { this.grass = new Grass(w, this.hTex, noise, kind, Math.round((kind === 'forest' ? 7500 : 2600) * q)); this.scene.add(this.grass.mesh); } if (v.water !== undefined) { this.water = makeWater(w, this.hTex, noise); this.scene.add(this.water); } progress(0.65, 'Planting trackside'); await tick(); this.scenery = new Scenery(R, this.scene, w, tex, this.stage, q); }
+    if (w.outdoor) { this.hTex = heightTexture(w); const kind = { alpine: 'forest', forest: 'forest', desert: 'desert', dunes: 'dunes' }[v.biome]; if (kind) { this.grass = new Grass(w, this.hTex, noise, kind, Math.round((kind === 'forest' ? 7500 : 2600) * q)); this.scene.add(this.grass.mesh); } if (v.water !== undefined) { this.water = makeWater(w, this.hTex, noise); this.scene.add(this.water); } progress(0.65, 'Planting trackside'); await tick(); this.scenery = new Scenery(R, this.scene, w, tex, this.stage, q); }
     progress(0.78, w.outdoor ? 'Setting out hay bales' : 'Filling the stands'); await tick(); this.dress = new Venue3D(this.scene, w, this.stage, q, noise); if (v.snowfall) { this.snow = makeSnow(); this.scene.add(this.snow); }
     const lit = v.sky === 'night' ? 0.4 : v.sky === 'sunset' ? 0.72 : 0.82; this.dustC = new THREE.Color(v.dust).multiplyScalar(lit); this.fx = new Particles(this.scene, this.dustC); this.snowC = new THREE.Color(0xe6edf5).multiplyScalar(lit); this.dirtC = new THREE.Color(...v.tint).multiply(new THREE.Color(0x8a6448)).multiplyScalar(lit);
     this.fx.clod = v.biome === 'dunes' ? this.dustC.clone().multiplyScalar(0.8) : this.dirtC; progress(0.86, 'Lining up riders'); await tick(); this.spawn(); this.tracks = new Tracks(this.scene, this.racers.length * 2, 130, v.biome === 'snow');
@@ -56,7 +56,7 @@ export class Session {
     if (this.state === 'go') this.rules(dt);
     this.dress.update(dt, this.t, vs, (v, s) => { if (v === P) { app.audio.play('thud', clamp(s / 30, 0.1, 0.5), 1.5); this.shake = Math.max(this.shake, 0.1); } });
     this.effects(dt, vs); for (const r of this.racers) { if (r.out) { r.quad.visible = false; continue; } const far = r.me ? 0 : _v.subVectors(r.v.p, this.cam.position).length(); r.quad.sync(r.v, dt, this.world.hf); r.shade = far < (r.shade ? 62 : 52); /* the gap stops a rider at the limit from blinking; both limits lie past the shadow map's edge */ r.quad.group.traverse(o => { if (o.isMesh) o.castShadow = r.shade; }); r.quad.rider.mesh.castShadow = r.shade; r.quad.mat.userData.dirt.value = r.dirt; if (!r.me) { const ahead = _v.subVectors(r.v.p, this.cam.position).dot(_w.subVectors(P.p, this.cam.position).normalize()); r.quad.mat.userData.fade.value = this.state !== 'intro' && far < 5.4 && ahead > 0 ? clamp((far - 3.1) / 2.3, 0.1, 1) : 1; } }
-    this.ghostStep(); this.frameCam(dt); const c = this.cam.position, f = this.cam.getWorldDirection(_v); this.stage.update(P.p, _w.set(f.x, 0, f.z).normalize()); this.terrain.update(c, app.quality); this.grass?.update(c, _w, this.t); this.water?.update(this.t); this.scenery?.update(c, this.t); this.snow?.update(this.t, c, app.pxH); this.fx.update(dt, this.world.hf, app.pxH * 0.9); this.tracks.flush(); app.audio.update(P, this.racers.slice(1).map(r => r.v), this.cam, dt, this.t); this.hud(dt);
+    this.ghostStep(); this.frameCam(dt); const c = this.cam.position, f = this.cam.getWorldDirection(_v); this.stage.update(P.p, _w.set(f.x, 0, f.z).normalize()); this.terrain.update(c, app.quality); this.grass?.update(c, _w, this.t); this.water?.update(this.t); this.scenery?.update(c, this.t); if (this.snow) { this.snow.update(this.t, c, app.pxH); if (this.world.climb) this.snow.visible = this.ground(P.p.y).snow > 0.6; } this.fx.update(dt, this.world.hf, app.pxH * 0.9); this.tracks.flush(); app.audio.update(P, this.racers.slice(1).map(r => r.v), this.cam, dt, this.t); this.hud(dt);
   }
   hold(v) { const y = this.world.hf.height(v.p.x, v.p.z); v.v.set(0, 0, 0); v.comp.fill(0.1 + 0.012 * v.rpm * Math.sin(this.t * 60)); v.steer = damp(v.steer, v.input.steer, 11, STEP); v.rpm = damp(v.rpm, 0.16 + v.input.gas * (0.62 + 0.15 * Math.sin(this.t * 9)), 7, STEP); v.p.y = Math.max(v.p.y, y); if (v.ai) v.input.gas = this.state === 'count' ? (Math.sin(this.t * 5 + v.p.x) > 0 ? 1 : 0) : 0; }
   coast() { const v = this.player; this.drive(this.me); v.input.gas *= v.speed < 9 ? 1 : 0; }
@@ -68,8 +68,8 @@ export class Session {
     const lat = Math.abs(P.lateral(k, v.p.x, v.p.z)), lim = P.hw[k] + (this.world.outdoor ? 16 : 5.5), dist = Math.hypot(P.x[k] - v.p.x, P.z[k] - v.p.z), away = Math.max(lat, dist) > lim; r.off = away ? r.off + dt : Math.max(0, r.off - dt * 2);
     if (r.me && away && r.off > 0.8 && this.state === 'go') this.say('Back to the track', 0.4, 'small warn'); if (r.off > (r.me ? 3 : 2)) { this.respawn(r); return; }
     const al = v.fwd.x * P.tx[k] + v.fwd.z * P.tz[k]; r.wrong = al < -0.35 && v.speed > 3 ? (r.wrong || 0) + dt : 0; if (r.me && r.wrong > 1.1) this.say('Wrong way', 0.4, 'small warn');
-    if (!r.me && v.v.length() < 1.2) { r.stuck = (r.stuck || 0) + dt; if (r.stuck > 2.5) this.respawn(r); } else r.stuck = 0;
-    const lap = Math.floor(r.prog / P.len) + 1; if (lap > r.lap && !r.done) { if (r.lap > 0) { const t = this.clock - r.lapStart; r.laps.push(t); r.best = Math.min(r.best ?? 1e9, t); } r.lap = lap; r.lapStart = this.clock; if (r.me) this.onLap(); if (!r.me && r.lap > this.laps && this.raceMode) r.done = this.clock; }
+    if (!r.me && !r.done && v.v.length() < 1.2) { r.stuck = (r.stuck || 0) + dt; if (r.stuck > 2.5) this.respawn(r); } else r.stuck = 0;
+    const lap = Math.floor(r.prog / P.lap) + 1; if (lap > r.lap && !r.done) { if (r.lap > 0) { const t = this.clock - r.lapStart; r.laps.push(t); r.best = Math.min(r.best ?? 1e9, t); } r.lap = lap; r.lapStart = this.clock; if (r.me) this.onLap(); if (!r.me && r.lap > this.laps && this.raceMode) r.done = this.clock; }
   }
   get freeRoam() { return this.cfg.mode === 'free' || this.cfg.mode === 'freestyle' || this.cfg.mode === 'bigair'; }
   get raceMode() { return this.cfg.mode === 'race' || this.cfg.mode === 'series'; }
@@ -80,7 +80,7 @@ export class Session {
   manualReset() { if (this.state === 'go') this.respawn(this.me, this.freeRoam && !this.player.crashed && this.player.v.length() < 3 ? false : this.freeRoam); }
   onLap() {
     const m = this.me, md = this.cfg.mode; if (m.lap === 1) { if (md === 'trial') this.startRec(); return; } this.app.audio.cheer(0.5); this.dress.cheer(0.4); const last = m.laps[m.laps.length - 1];
-    if (md === 'trial') { const best = this.app.store.best(this.cfg.venue.id); const nb = !best || last < best; this.say(fmt(last), 1.6, 'small'); this.trickMsg(nb ? 'New best lap' : `+${(last - best).toFixed(2)} to best`, '', !nb); if (nb) { this.app.store.setBest(this.cfg.venue.id, last, this.rec); this.ghostData = this.rec; if (!this.ghost) this.makeGhost(); } this.startRec(); return; }
+    if (md === 'trial') { const best = this.app.store.best(this.cfg.venue.id); const nb = !best || last < best; this.say(fmt(last), 1.6, 'small'); this.trickMsg(nb ? 'New best lap' : `+${(last - best).toFixed(2)} to best`, '', !nb); if (nb) { this.app.store.setBest(this.cfg.venue.id, last, this.rec); this.ghostData = this.rec; if (!this.ghost) this.makeGhost(); } if (this.world.path.open) { this.runTime = last; this.runBest = nb; m.done = this.clock; this.finish(); return; } this.startRec(); return; }
     if (this.raceMode) { if (m.lap > this.laps) { m.done = this.clock; this.finish(); } else if (m.lap === this.laps) { this.say('Final lap', 1.2, 'small'); this.app.audio.tone(660, 0.3); } }
   }
   startRec() { this.rec = []; this.recT = 0; this.lapT0 = this.clock; }
@@ -98,7 +98,8 @@ export class Session {
   }
   result() {
     const md = this.cfg.mode, r = { mode: md, head: 'Finish' };
-    if (this.raceMode) { const P = this.world.path, o = this.order(); r.table = o.map((q, i) => ({ place: i + 1, name: q.name, me: q.me, number: q.quad, time: q.done || this.clock + (this.laps * P.len - q.prog) / Math.max(9, q.prog / this.clock) })); r.table.sort((a, b) => a.time - b.time).forEach((q, i) => { q.place = i + 1; }); r.place = r.table.find(q => q.me).place; r.best = this.me.best; r.head = ordinal(r.place); }
+    if (this.raceMode) { const P = this.world.path, o = this.order(); r.table = o.map((q, i) => ({ place: i + 1, name: q.name, me: q.me, number: q.quad, time: q.done || this.clock + (this.laps * P.lap - q.prog) / Math.max(9, q.prog / this.clock) })); r.table.sort((a, b) => a.time - b.time).forEach((q, i) => { q.place = i + 1; }); r.place = r.table.find(q => q.me).place; r.best = this.me.best; r.climb = P.open; r.head = ordinal(r.place); }
+    else if (md === 'trial') { r.time = this.runTime; r.best = this.app.store.best(this.cfg.venue.id); r.record = this.runBest; r.head = 'Summit'; }
     else if (md === 'knockout') { r.place = this.me.place; r.head = r.place === 1 ? 'Last one standing' : 'Knocked out'; }
     else if (md === 'freestyle' || md === 'bigair') { r.score = md === 'bigair' ? this.jumps.reduce((a, j) => a + j.pts, 0) : this.score; r.jumps = this.jumps; r.bestCombo = this.bestCombo; const key = md + ':' + this.cfg.venue.id; r.record = this.app.store.high(key, r.score); r.medal = r.score >= (md === 'bigair' ? 14000 : 45000) ? 'Gold' : r.score >= (md === 'bigair' ? 9000 : 24000) ? 'Silver' : r.score >= (md === 'bigair' ? 5500 : 10000) ? 'Bronze' : null; r.head = 'Time'; if (md === 'bigair') r.head = 'That is five'; }
     return r;
@@ -123,11 +124,13 @@ export class Session {
   }
   addJump(pts, note, parts = []) { if (this.jumps.length >= 5) return; this.jumps.push({ pts, note, parts }); this.trickMsg(`${note}${parts.length ? ' ' + parts.join(' + ') : ''}`, `Jump ${this.jumps.length} of 5: ${pts.toLocaleString('en-US')}`, !pts); if (pts) { this.app.audio.cheer(clamp(pts / 4000, 0.2, 1)); this.dress.cheer(clamp(pts / 4000, 0.2, 1)); } if (this.jumps.length === 5) setTimeout(() => this.state === 'go' && this.app.session === this && this.finish(), 1500); }
 
-  puff(x, y, z, vx, vy, vz, size, al, life) { const c = this.world.venue.biome === 'snow' ? (this.world.hf.splatAt(x, z, 0) > 0.5 ? this.dirtC : this.snowC) : null; const r = Math.random; this.fx.emit(x + (r() - 0.5) * 0.4, y, z + (r() - 0.5) * 0.4, vx + (r() - 0.5), vy + r() * 0.5, vz + (r() - 0.5), size, size * 2.2, life * (0.7 + r() * 0.6), al, 0, c); }
+  /** What the ground is at height y: null away from the mountain. */
+  ground(y) { return this.world.climb ? surfaceAt(this.cfg.venue, this.world.climb(y), this.surf) : null; }
+  puff(x, y, z, vx, vy, vz, size, al, life) { const g = this.ground(y), c = g ? (g.snow > Math.random() ? this.snowC : null) : this.world.venue.biome === 'snow' ? (this.world.hf.splatAt(x, z, 0) > 0.5 ? this.dirtC : this.snowC) : null; if (g && this.world.hf.splatAt(x, z, 0) > 0.5) al *= 1 - g.pave * 0.85; const r = Math.random; this.fx.emit(x + (r() - 0.5) * 0.4, y, z + (r() - 0.5) * 0.4, vx + (r() - 0.5), vy + r() * 0.5, vz + (r() - 0.5), size, size * 2.2, life * (0.7 + r() * 0.6), al, 0, c); }
   effects(dt, vs) {
     const wet = this.world.venue.biome === 'forest' ? 0.45 : this.world.venue.kind === 'stadium' ? 0.55 : 1; let i = -1;
-    for (const r of this.racers) { i++; const v = r.v; if (r.out) continue; const sp = v.v.length(), d2 = v.p.distanceToSquared(this.cam.position); r.dirt = Math.min(0.8, r.dirt + dt * (v.grounded ? sp * 0.00042 + v.wheelspin * 0.004 : 0));
-      for (let n = 2; n < 4; n++) { const W = WHEELS[n], on = v.hit[n] && !v.crashed; _w.set(W.x, -0.45, W.z).applyQuaternion(v.q).add(v.p); this.tracks.add(i * 2 + n - 2, _w.x, _w.z, on ? 1 : 0, 0.22, this.world.hf); if (!on || d2 > 3600) continue; const throwP = clamp(v.wheelspin * 0.9 + v.slip * 0.12 + (v.input.gas > 0.5 && sp > 3 ? 0.28 : 0)); if (Math.random() < dt * 60 * throwP * (r.me ? 0.62 : 0.3)) this.fx.roost(v, _w, 0.4 + throwP * 0.6, this.world.hf, !r.me); if (Math.random() < dt * 30 * clamp(sp / 16 + v.slip * 0.15 + v.wheelspin) * (d2 < 900 ? 1 : 0.5)) this.puff(_w.x, _w.y + 0.12, _w.z, v.v.x * 0.22 - v.fwd.x * 1.5, 0.5 + throwP * 0.5, v.v.z * 0.22 - v.fwd.z * 1.5, 0.34 + sp * 0.016, (0.1 + throwP * 0.17) * wet, 1.5); }
+    for (const r of this.racers) { i++; const v = r.v; if (r.out) continue; const g = this.ground(v.p.y), loose = g ? 1 - g.pave * 0.88 : 1; v.loose = loose; const sp = v.v.length(), d2 = v.p.distanceToSquared(this.cam.position); r.dirt = Math.min(0.8, r.dirt + dt * (v.grounded ? sp * 0.00042 + v.wheelspin * 0.004 : 0));
+      for (let n = 2; n < 4; n++) { const W = WHEELS[n], on = v.hit[n] && !v.crashed; _w.set(W.x, -0.45, W.z).applyQuaternion(v.q).add(v.p); this.tracks.add(i * 2 + n - 2, _w.x, _w.z, on ? (g ? loose * (1 - g.snow * 0.35) : 1) : 0, 0.22, this.world.hf); if (!on || d2 > 3600) continue; const throwP = clamp(v.wheelspin * 0.9 + v.slip * 0.12 + (v.input.gas > 0.5 && sp > 3 ? 0.28 : 0)); if (Math.random() < dt * 60 * throwP * loose * loose * (r.me ? 0.62 : 0.3)) this.fx.roost(v, _w, 0.4 + throwP * 0.6, this.world.hf, !r.me, g && g.snow > Math.random() ? this.snowC : undefined); if (Math.random() < dt * 30 * clamp(sp / 16 + v.slip * 0.15 + v.wheelspin) * (d2 < 900 ? 1 : 0.5)) this.puff(_w.x, _w.y + 0.12, _w.z, v.v.x * 0.22 - v.fwd.x * 1.5, 0.5 + throwP * 0.5, v.v.z * 0.22 - v.fwd.z * 1.5, 0.34 + sp * 0.016, (0.1 + throwP * 0.17) * wet, 1.5); }
     }
   }
 
@@ -147,6 +150,7 @@ export class Session {
     const u = this.app.ui, md = this.cfg.mode, m = this.me, v = this.player; let clock = this.clock, sub = '', pos = '', lap = ['', ''];
     if (this.state === 'intro' || this.state === 'count') clock = 0; if (RIVAL_MODES.has(md)) { const o = this.order(); pos = [m.place || o.indexOf(m) + 1, '/' + o.filter(r => !r.out).length]; }
     if (this.raceMode) lap = ['Lap', `${clamp(m.lap, 1, this.laps)}/${this.laps}`]; else if (md === 'knockout') { lap = ['Out in', Math.max(0, Math.ceil(this.left)) + 's']; } else if (md === 'trial') { clock = this.lapT0 !== undefined ? this.clock - this.lapT0 : 0; const b = this.app.store.best(this.cfg.venue.id); sub = b ? 'Best ' + fmt(b) : ''; lap = ['Lap', Math.max(1, m.lap)]; } else if (md === 'freestyle') { clock = Math.max(0, this.left); lap = ['Score', this.score.toLocaleString('en-US')]; } else if (md === 'bigair') lap = ['Jump', `${Math.min(5, this.jumps.length + 1)}/5`]; if (md === 'bigair') sub = this.jumps.reduce((a, j) => a + j.pts, 0).toLocaleString('en-US') + ' pts';
+    if (this.world.climb) { const [a, b] = this.cfg.venue.alt; lap = ['Altitude ft', Math.round((a + (m.done ? 1 : clamp(this.world.climb(this.world.path.y[v.k]))) * (b - a)) / 5) * 5]; lap[1] = lap[1].toLocaleString('en-US'); }
     u.hud({ pos, clock: md === 'free' ? '' : fmt(clock, 1), sub, lap, speed: Math.round(Math.abs(v.v.length()) * 2.237), rpm: v.rpm, air: v.air > 0.22 && !v.crashed, map: this });
   }
   render() { this.app.renderer.render(this.scene, this.cam); }

@@ -41,7 +41,7 @@ export class Vehicle {
   emit(type, data = {}) { this.events.push({ type, ...data }); }
 
   step(dt) {
-    const { p, v, q, w, up, fwd, left, spec, world, input } = this, hf = world.hf;
+    const { p, v, q, w, up, fwd, left, spec, world, input } = this, hf = world.hf, grip = world.gripAt(p.y);
     this.axes(); this.steer = damp(this.steer, this.assist && this.grounded && !this.crashed ? this.guide(input.steer) : input.steer, this.ai ? 11 : 8, dt); this.lean = damp(this.lean, input.lean * Math.abs(input.lean) ** 0.6, 7, dt);
     const crashed = this.crashed > 0, vf = v.dot(fwd), sp = Math.abs(vf);
     _acc.set(0, -G, 0); _tau.set(0, 0, 0); // world-space force and torque accumulators
@@ -67,7 +67,7 @@ export class Vehicle {
       _F.copy(_n).multiplyScalar(N); _acc.add(_F); _tau.add(_t.copy(_r).cross(_F));
       // tyre plane
       _f.copy(fwd); if (W.front) _f.addScaledVector(left, Math.tan(steerAng)); _f.addScaledVector(_n, -_f.dot(_n)).normalize(); _s.crossVectors(_n, _f);
-      const vl = _pv.dot(_f), vs = _pv.dot(_s), load = 0.5 * N + 0.5 * G / 4, mu = 1.3 * spec.grip * world.grip;
+      const vl = _pv.dot(_f), vs = _pv.dot(_s), load = 0.5 * N + 0.5 * G / 4, mu = 1.3 * spec.grip * grip;
       let fl = 0;
       if (!W.front) fl += gas * spec.accel * 0.5 * Math.max(0, 1 - Math.pow(Math.max(0, vl) / spec.top, 1.7));
       if (brake) { if (vl > 0.6) fl -= brake * 3.4; else if (!W.front && !crashed) fl -= brake * 2.2 * clamp(1 + vl / 6); }
@@ -83,7 +83,7 @@ export class Vehicle {
     this.wheelspin = rear ? gas * clamp(1 - sp / 14) : 0; this.slip = rear ? slip : 0;
     const wx = w.dot(left), wy = w.dot(up), wz = w.dot(fwd), T = (axis, a) => _tau.addScaledVector(axis, a);
     if (contacts && !crashed) {
-      const frac = contacts / 4, aLat = 13.5 * spec.handling * world.grip;
+      const frac = contacts / 4, aLat = 13.5 * spec.handling * grip;
       let want = this.steer * Math.min(sp * 0.62, aLat / Math.max(sp, 1), this.ai ? 2.7 : 2.2) * (vf < -0.5 ? -1 : 1);
       if (brake > 0.3 && sp > 6) want *= this.ai ? 1.35 : 1.2;
       T(up, clamp((want - wy) * (this.ai ? 10 : 8), -22, 22) * I[1] * Math.max(0.35, frac));
@@ -125,7 +125,7 @@ export class Vehicle {
     const { p, world } = this, P = world.path, sp = this.speed, lat = P.lateral(this.k, p.x, p.z), hw = P.hw[this.k]; if (sp < 2.5 || Math.abs(lat) > hw + 9) return stick;
     const k = P.wrap(this.k + Math.round((6 + sp * 0.55) / P.ds)), aim = clamp(lat, -hw, hw) * 0.35, err = angleDiff(Math.atan2(P.x[k] + P.tz[k] * aim - p.x, P.z[k] - P.tx[k] * aim - p.z), this.yaw);
     if (Math.abs(err) > 1.9) return stick; // riding the wrong way: leave it alone
-    const M = Math.min(sp * 0.62, 13.5 * this.spec.handling * world.grip / sp, 2.2), pull = clamp(err * 1.7, -0.24, 0.24) / M;
+    const M = Math.min(sp * 0.62, 13.5 * this.spec.handling * world.gripAt(p.y) / sp, 2.2), pull = clamp(err * 1.7, -0.24, 0.24) / M;
     let bend = 0; for (let i = 0; i < 4; i++) bend = Math.max(bend, Math.abs(P.k[P.wrap(this.k + Math.round((sp * 0.28 * i) / P.ds))])); const bite = clamp((bend * sp * 1.25 + 0.5) / M, 0.4, 1); // full stick is only as sharp as the corner needs
     const past = stick * err < 0 ? 1 - 0.8 * clamp((Math.abs(err) - 0.06) / 0.35) : 1;
     return clamp(stick * past * bite + pull * (1 - 0.5 * Math.abs(stick)), -1, 1);

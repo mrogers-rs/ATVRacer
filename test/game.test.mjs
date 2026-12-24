@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VENUES, venueById } from '../public/js/venues.js';
-import { buildWorld } from '../public/js/world.js';
+import { buildWorld, surfaceAt } from '../public/js/world.js';
 import { Vehicle, Driver, collide, STEP } from '../public/js/physics.js';
 import { ATVS } from '../public/js/specs.js';
 import { scoreLanding, jumpScore, fmt, ordinal, SERIES } from '../public/js/modes.js';
 
-for (const venue of VENUES) test(`rivals can lap ${venue.name}`, () => {
+for (const venue of VENUES.filter(v => !v.open)) test(`rivals can lap ${venue.name}`, () => {
   const w = buildWorld(venue), P = w.path, n = 4, rs = [];
   for (let i = 0; i < n; i++) { const v = new Vehicle(ATVS[i], w), s = w.gridSlot(i, n); v.reset(s.x, s.z, s.yaw, s.k); v.ai = true; rs.push({ v, d: new Driver(0.5, i + 1), prog: 0, crashes: 0 }); }
   const vs = rs.map(r => r.v); let t = 0;
@@ -16,6 +16,14 @@ for (const venue of VENUES) test(`rivals can lap ${venue.name}`, () => {
     for (const r of rs) { const k = P.nearest(r.v.p.x, r.v.p.z, r.v.k); let d = k - r.v.k; if (d > P.n / 2) d -= P.n; if (d < -P.n / 2) d += P.n; r.prog += d * P.ds; r.v.k = k; for (const e of r.v.events) if (e.type === 'crash') r.crashes++; r.v.events.length = 0; assert.ok(Number.isFinite(r.v.p.x + r.v.p.y + r.v.p.z)); if (r.v.crashed > 2) { r.v.reset(P.x[k], P.z[k], Math.atan2(P.tx[k], P.tz[k]), k); } }
   }
   for (const r of rs) { assert.ok(r.prog >= P.len, `finished a lap (${r.prog | 0} of ${P.len | 0} m)`); assert.ok(r.crashes <= 1, `${r.crashes} crashes`); }
+});
+
+test("Pike's Peak climbs from pavement to dirt to snow in about three minutes", () => {
+  const v0 = venueById('pikespeak'), w = buildWorld(v0), P = w.path, seen = [], v = new Vehicle(ATVS[0], w), s = w.gridSlot(0, 1), d = new Driver(0.45, 1); let t = 0, crashes = 0;
+  assert.equal(v0.alt[1] - v0.alt[0], 10000); for (let i = 200; i < P.n - 200; i += 40) assert.ok(P.y[i] > P.y[i - 80] - 3.2, 'no real downhill');
+  v.reset(s.x, s.z, s.yaw, s.k); v.ai = true;
+  while (t < 260 && v.k * P.ds < P.goalS) { d.drive(v, [], t, 0.95); v.step(STEP); v.step(STEP); t += STEP * 2; v.k = P.nearest(v.p.x, v.p.z, v.k); for (const e of v.events) if (e.type === 'crash') crashes++; v.events.length = 0; const g = surfaceAt(v0, w.climb(P.y[v.k]), {}), n = g.pave > 0.9 ? 'pavement' : g.snow > 0.9 ? 'snow' : g.dirt > 0.9 ? 'dirt' : null; if (n && !seen.includes(n)) seen.push(n); }
+  assert.deepEqual(seen, ['pavement', 'dirt', 'snow']); assert.ok(t > 160 && t < 205, `${t | 0} seconds`); assert.equal(crashes, 0);
 });
 
 function jump(input, stop = Infinity) { // hit the first kicker at Skyline flat out, then hold the input

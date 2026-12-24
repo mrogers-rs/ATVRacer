@@ -4,6 +4,7 @@ import { clamp } from './util.js';
 
 const GROUND = { // base, rock, dirt texture sets with scale, tint and look
   stadium: { base: 'dirt', rock: 'dirt', dirt: 'dirt', sb: 0.16, sr: 0.16, sd: 0.21, tb: [0.8, 0.72, 0.64], tr: [0.85, 0.75, 0.65], rock0: 0.9, rock1: 1.2 },
+  alpine: { base: 'forest', rock: 'moss', dirt: 'dirt', sb: 0.17, sr: 0.07, sd: 0.2, tb: [0.7, 0.74, 0.5], tr: [0.8, 0.72, 0.66], rock0: 0.24, rock1: 0.4, over: 'grass', alt: 1 },
   desert: { base: 'sand', rock: 'sand', dirt: 'dirt', sb: 0.11, sr: 0.045, sd: 0.2, tb: [0.93, 0.68, 0.5], tr: [0.86, 0.45, 0.3], rock0: 0.16, rock1: 0.34, strata: 1 },
   forest: { base: 'forest', rock: 'moss', dirt: 'dirt', sb: 0.17, sr: 0.08, sd: 0.2, tb: [0.66, 0.74, 0.44], tr: [0.72, 0.74, 0.68], rock0: 0.27, rock1: 0.42, over: 'grass' },
   dunes: { base: 'snow', rock: 'snow', dirt: 'sand', sb: 0.13, sr: 0.13, sd: 0.13, tb: [0.82, 0.63, 0.44], tr: [0.76, 0.57, 0.4], rock0: 0.5, rock1: 0.9, ripple: 1 },
@@ -26,9 +27,10 @@ export function terrainMaterial(world, tex, noise) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { tB: { value: tex[g.base] }, tBn: { value: tex[g.base + '_n'] }, tR: { value: tex[g.rock] }, tRn: { value: tex[g.rock + '_n'] }, tD: { value: tex[g.dirt] }, tDn: { value: tex[g.dirt + '_n'] }, tN: { value: noise }, uS: { value: v3([g.sb, g.sr, g.sd]) }, cB: { value: v3(g.tb) }, cR: { value: v3(g.tr) }, cD: { value: v3(t) }, uRock: { value: new THREE.Vector2(g.rock0, g.rock1) }, uHw: { value: world.venue.width } });
     if (g.over) s.uniforms.tO = { value: tex[g.over] };
+    if (g.alt) { const P = world.path, z = world.venue.zones, y = h => P.y0 + (P.y1 - P.y0) * h; s.uniforms.tW = { value: tex.snow }; s.uniforms.tWn = { value: tex.snow_n }; s.uniforms.uZ = { value: new THREE.Vector4(y(z[0]), y(z[1]), y(0.44), y(0.82)) }; } // pavement top, snowline, treeline, solid snow
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSplat; varying vec4 vS; varying vec3 vP; varying vec3 vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS=aSplat; vP=position; vN=normal.xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vS; varying vec3 vP; varying vec3 vN; uniform sampler2D tB,tBn,tR,tRn,tD,tDn,tN; uniform vec3 uS,cB,cR,cD; uniform vec2 uRock; uniform float uHw; ${g.over ? 'uniform sampler2D tO;' : ''}
+      varying vec4 vS; varying vec3 vP; varying vec3 vN; uniform sampler2D tB,tBn,tR,tRn,tD,tDn,tN; uniform vec3 uS,cB,cR,cD; uniform vec2 uRock; uniform float uHw; ${g.over ? 'uniform sampler2D tO;' : ''} ${g.alt ? 'uniform sampler2D tW,tWn; uniform vec4 uZ;' : ''}
       vec3 gN; float gRough;`)
       .replace('#include <map_fragment>', `
       vec3 wn=normalize(vN); vec2 uv=vP.xz; float dist=length(vViewPosition); float nearF=1.-smoothstep(30.,140.,dist);
@@ -38,6 +40,7 @@ export function terrainMaterial(world, tex, noise) {
       ${g.over ? 'vec3 ov=mix(texture2D(tO,uv*.12).rgb,texture2D(tO,uv.yx*.031).rgb,.4); cb=mix(cb*1.05,ov*vec3(.92,1.0,.9),smoothstep(.36,.62,n1.g*.6+n2.r*.5)*smoothstep(.1,.9,vS.b));' : ''}
       cb*=cB*(.78+.44*n2.g); vec3 nb=texture2D(tBn,uv*uS.x).xyz*2.-1.;
       ${g.ripple ? 'float rp=sin((uv.x*.8+uv.y*.35)*9.+n1.r*9.+n3.g*2.5); nb.xy+=vec2(.8,.35)*rp*.22*nearF*(1.-vS.r); cb*=1.+rp*.035*nearF;' : ''}
+      ${g.alt ? `float bare=smoothstep(uZ.z-24.,uZ.z+20.,vP.y+(n1.g-.5)*46.); vec3 scree=mix(texture2D(tR,uv*.09).rgb,texture2D(tR,uv.yx*.023).rgb,.4)*cR*vec3(1.04,.96,.88); cb=mix(cb,scree,bare);` : ''}
       // rock on steep faces, projected from the side
       float slope=1.-wn.y; vec2 ru=abs(wn.x)>abs(wn.z)?vP.zy:vP.xy; vec3 cr=mix(texture2D(tR,ru*uS.y).rgb,texture2D(tR,ru*uS.y*.21+.2).rgb,.4)*cR; vec3 nr=texture2D(tRn,ru*uS.y).xyz*2.-1.;
       ${g.strata ? 'float st=sin(vP.y*1.15+n1.r*2.2)*.5+.5, st2=sin(vP.y*4.3+n1.g*3.); cr*=mix(vec3(.72,.62,.6),vec3(1.18,1.06,.98),st)*(1.+st2*.09);' : ''}
@@ -49,10 +52,17 @@ export function terrainMaterial(world, tex, noise) {
       cd*=mix(1.12,.78,worn*(.45+.4*n1.g)); cd*=1.+(gv*.055+gv2*.03)*inLane*nearF; cd*=.86+.32*n3.r;
       nd.xy+=vec2(gv*.16+gv2*.1,0.)*inLane*nearF;
       float wD=smoothstep(.3,.7,vS.r+(n3.g-.5)*.55*(1.-abs(vS.r*2.-1.)));
+      ${g.alt ? `float lm=lat/uHw*2.; // -1..1 across the road
+      float pv=1.-smoothstep(uZ.x-1.2,uZ.x+1.2,vP.y+(n3.r-.5)*2.4), pEdge=smoothstep(.42,.58,vS.r); float ag=texture2D(tD,uv*.9).g, crack=smoothstep(.035,.0,abs(n3.a-.5))*smoothstep(.5,.75,n1.g)*nearF;
+      vec3 asph=vec3(.088,.09,.095)*(.55+1.15*ag)*(.82+.36*n1.b)*(1.-.55*crack); float aw=fwidth(lat)+.01, yl=smoothstep(.055+aw,.055,abs(abs(lat)-.16)), wl=smoothstep(.075+aw,.075,abs(abs(lat)-uHw*.5+.75)); float wear=.55+.45*smoothstep(.25,.5,n3.b);
+      asph=mix(asph,vec3(.62,.4,.05),yl*wear); asph=mix(asph,vec3(.62,.62,.6),wl*wear); cd=mix(cd,asph,pv); nd=mix(nd,vec3((ag-.4)*.5,(n3.g-.5)*.2,1.),pv); wD=mix(wD,pEdge,pv);
+      vec3 sn=mix(texture2D(tW,uv*.1).rgb,texture2D(tW,uv.yx*.026+.4).rgb,.45)*vec3(.9,.95,1.03), snn=texture2D(tWn,uv*.1).xyz*2.-1.; float sl=vP.y+(n1.r-.5)*26.+(n3.g-.5)*7.;
+      float wS=smoothstep(uZ.y-7.,uZ.y+9.,sl), wSr=smoothstep(uZ.y-5.,uZ.y+4.,vP.y+(n3.g-.5)*7.+(1.-worn)*3.); vec3 pack=sn*mix(.9,.66,worn*(.5+.5*n1.g))*(1.+(gv*.05+gv2*.03)*inLane*nearF); pack=mix(pack,cd,smoothstep(.62,.8,n3.a*.6+worn*.3)*.45); cd=mix(cd,pack,wSr); nd=mix(nd,snn,wSr*.7);
+      float hold=wS*(1.-smoothstep(.34,.52,slope+(n1.b-.5)*.2)); cb=mix(cb,sn,wS); nb=mix(nb,snn,wS); wR*=1.-hold;` : 'float pv=0.;'}
       vec3 col=mix(cb,cr,wR); col=mix(col,cd,wD); vec3 tn=mix(mix(nb,nr,wR),nd,wD);
       col*=mix(.5,1.12,vS.a); col*=.92+.16*n2.a;
       gN=normalize(wn+vec3(tn.x,0.,-tn.y)*(.85*nearF+.25)*mix(1.,1.15,wD));
-      gRough=mix(mix(.93,.86,wR),mix(.96,.74,worn*n1.g),wD); ${g.sparkle ? 'float sp=step(.988,fract(sin(dot(floor(uv*38.),vec2(12.9898,78.233)))*43758.5453))*(1.-wD)*(1.-wR)*nearF; gRough=mix(gRough,.12,sp); gRough=mix(gRough,.7,(1.-wD)*(1.-wR)*.6);' : ''}
+      gRough=mix(mix(.93,.86,wR),mix(mix(.96,.74,worn*n1.g),.8,pv),wD); ${g.sparkle ? 'float sp=step(.988,fract(sin(dot(floor(uv*38.),vec2(12.9898,78.233)))*43758.5453))*(1.-wD)*(1.-wR)*nearF; gRough=mix(gRough,.12,sp); gRough=mix(gRough,.7,(1.-wD)*(1.-wR)*.6);' : ''}
       diffuseColor.rgb=col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);');
   };
@@ -98,7 +108,7 @@ export class Terrain {
 }
 
 export function heightTexture(world) {
-  const hf = world.hf, d = new Float32Array(hf.h.length * 4); for (let i = 0; i < hf.h.length; i++) { d[i * 4] = hf.h[i]; d[i * 4 + 1] = hf.splat[i * 4 + 2] / 255; }
+  const hf = world.hf, d = new Float32Array(hf.h.length * 4); for (let i = 0; i < hf.h.length; i++) { d[i * 4] = hf.h[i]; d[i * 4 + 1] = hf.splat[i * 4 + 2] / 255 * (world.climb ? clamp((0.46 - world.climb(hf.h[i])) * 9) : 1); }
   const t = new THREE.DataTexture(d, hf.w, hf.nz + 1, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t;
 }
 
