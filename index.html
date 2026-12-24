@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ATV Racer</title>
+<meta name="claude:search" content="ATV Racer is a 3D off-road quad bike racing game played in portrait with an on-screen stick on the left and gas and brake pedals on the right. Pick a race, trick or free-ride mode, choose one of seven stadium and outdoor venues and one of four ATVs, then race five rivals or land flips and tricks for points. Dirt, dunes, snow and stadium scenery in a gritty motocross style, similar to console ATV off-road games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Portrait 3D ATV racing: stadium supercross, outdoor tracks, freestyle tricks and free ride.">
+<meta name="theme-color" content="#1a110d">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<aside id="keys"><h2>Keyboard</h2><dl><dt>Arrows / WASD</dt><dd>Steer and lean</dd><dt>Space or K</dt><dd>Gas</dd><dt>Shift or J</dt><dd>Brake</dd><dt>R</dt><dd>Reset</dd><dt>P or Esc</dt><dd>Pause</dd></dl><p>Gamepads work too.</p></aside>
+<main id="app">
+  <canvas id="view" aria-label="Game view"></canvas>
+  <div id="flash"></div>
+  <section id="hud" hidden>
+    <div class="top"><div id="pos"><b>1</b><i>/6</i></div><div id="clock"><b>0:00.0</b><small></small></div><div id="lap"><small>Lap</small><b>1/3</b></div></div>
+    <div class="tools"><button id="btnPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button><button id="btnReset" aria-label="Reset to track"><svg viewBox="0 0 24 24"><path d="M12 5V1L6 7l6 6V9a5 5 0 1 1-5 5H5a7 7 0 1 0 7-9z"/></svg></button></div>
+    <canvas id="map" width="220" height="220"></canvas>
+    <div id="msg" role="status"></div><div id="trick"></div><div id="feed"></div>
+    <div id="speed"><b>0</b><small>mph</small><div id="rpm"><i></i></div></div>
+    <div id="controls">
+      <div id="stickZone"><div id="stick"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 7l9 12H41zM50 93l9-12H41zM7 50l12 9V41zM93 50l-12 9V41z"/></svg><div id="nub"></div></div></div>
+      <div id="pedals"><button id="brake" tabindex="-1" aria-label="Brake"><span>Brake</span></button><button id="gas" tabindex="-1" aria-label="Gas"><span>Gas</span></button></div>
+    </div>
+  </section>
+  <section id="menu"></section>
+  <section id="load"><h1>ATV Racer</h1><div class="bar"><i></i></div><p id="loadText">Starting up</p></section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

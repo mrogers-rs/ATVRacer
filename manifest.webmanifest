@@ -1,0 +1,1 @@
+{ "name": "ATV Racer", "short_name": "ATV Racer", "start_url": "./", "display": "fullscreen", "orientation": "portrait", "background_color": "#1a110d", "theme_color": "#1a110d", "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

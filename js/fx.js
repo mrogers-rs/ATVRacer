@@ -1,0 +1,43 @@
+// Dust, roost, sparks, snow and tyre tracks.
+import * as THREE from 'three';
+const MAX = 900;
+export class Particles {
+  constructor(scene, dust) {
+    this.p = new Float32Array(MAX * 3); this.a = new Float32Array(MAX * 4); this.c = new Float32Array(MAX * 3); this.v = new Float32Array(MAX * 3); this.life = new Float32Array(MAX); this.max = new Float32Array(MAX); this.k = new Uint8Array(MAX); this.s = new Float32Array(MAX * 2); this.al = new Float32Array(MAX); this.i = 0; this.dust = new THREE.Color(dust); this.tmp = new THREE.Color();
+    const g = this.g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 4)); g.setAttribute('aC', new THREE.BufferAttribute(this.c, 3)); for (const k in g.attributes) g.attributes[k].setUsage(THREE.DynamicDrawUsage);
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uS: { value: 800 } },
+      vertexShader: 'attribute vec4 aA; attribute vec3 aC; varying vec4 vA; varying vec3 vC; uniform float uS; void main(){ vA=aA; vC=aC; vec4 m=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*m; gl_PointSize=min(420.,aA.x*uS/max(.4,-m.z)); if(aA.y<=0.) gl_Position=vec4(2.,2.,2.,1.); if(-m.z<1.6&&aA.z<.5) vA.y*=max(0.,-m.z-.6); }',
+      fragmentShader: `varying vec4 vA; varying vec3 vC; float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+        void main(){ vec2 q=gl_PointCoord*2.-1.; float r=length(q); float al; vec3 c=vC;
+          if(vA.z<.5){ float k=n(q*2.2+vA.w*17.)*.6+n(q*5.+vA.w*31.)*.4; al=smoothstep(1.,.15,r+(k-.5)*.9)*vA.y; c*=.82+.3*k-.16*q.y; }
+          else if(vA.z<1.5){ float a=atan(q.y,q.x); al=step(r,.62+.3*n(vec2(a*1.6+vA.w*9.,vA.w*5.)))*vA.y; c*=.75-.35*q.y; }
+          else { al=smoothstep(1.,0.,r)*vA.y; }
+          if(al<.01) discard; gl_FragColor=vec4(c,al);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` });
+    this.pts = new THREE.Points(g, this.m); this.pts.frustumCulled = false; this.pts.renderOrder = 3; scene.add(this.pts); this.scene = scene;
+  }
+  /** kind 0 = soft dust, 1 = clod, 2 = glow */
+  emit(x, y, z, vx, vy, vz, size, grow, life, alpha, kind = 0, color) { const i = this.i = (this.i + 1) % MAX, j = i * 3; this.p[j] = x; this.p[j + 1] = y; this.p[j + 2] = z; this.v[j] = vx; this.v[j + 1] = vy; this.v[j + 2] = vz; this.life[i] = this.max[i] = life; this.k[i] = kind; this.s[i * 2] = size; this.s[i * 2 + 1] = grow; this.al[i] = alpha; this.a[i * 4 + 3] = Math.random(); this.a[i * 4 + 2] = kind; const c = color || this.dust, v = kind === 1 ? 0.55 + Math.random() * 0.3 : 0.9 + Math.random() * 0.2; this.c[j] = c.r * v; this.c[j + 1] = c.g * v; this.c[j + 2] = c.b * v; }
+  roost(v, w, power, hf) { // spray thrown by a rear wheel at world point w
+    const f = v.fwd, l = v.left, sp = v.v; const n = power > 0.55 ? 5 : 2; for (let i = 0; i < n; i++) { const r = Math.random; this.emit(w.x, w.y + 0.05, w.z, sp.x * 0.35 - f.x * (4 + r() * 7) * power + l.x * (r() - 0.5) * 3 , 1.6 + r() * 4.6 * power, sp.z * 0.35 - f.z * (4 + r() * 7) * power + l.z * (r() - 0.5) * 3, 0.022 + r() * r() * 0.06, 0, 0.7 + r() * 0.5, 1, 1, this.clod); }
+  }
+  puff(x, y, z, vx, vy, vz, size, alpha, life = 1.3) { const r = Math.random; this.emit(x + (r() - 0.5) * 0.3, y, z + (r() - 0.5) * 0.3, vx + (r() - 0.5), vy + r() * 0.6, vz + (r() - 0.5), size, size * 2.1, life * (0.7 + r() * 0.6), alpha); }
+  update(dt, hf, height) { this.m.uniforms.uS.value = height; for (let i = 0; i < MAX; i++) { if (this.life[i] <= 0) { this.a[i * 4 + 1] = 0; continue; } this.life[i] -= dt; const j = i * 3, t = 1 - this.life[i] / this.max[i], k = this.k[i]; if (k === 1) this.v[j + 1] -= 11 * dt; else { const d = Math.exp(-1.9 * dt); this.v[j] *= d; this.v[j + 1] = k ? this.v[j + 1] : this.v[j + 1] * d + 0.12 * dt; this.v[j + 2] *= d; } this.p[j] += this.v[j] * dt; this.p[j + 1] += this.v[j + 1] * dt; this.p[j + 2] += this.v[j + 2] * dt; if (k === 1 && this.p[j + 1] < hf.height(this.p[j], this.p[j + 2])) this.life[i] = 0; this.a[i * 4] = this.s[i * 2] + this.s[i * 2 + 1] * t; this.a[i * 4 + 1] = this.al[i] * (k === 1 ? 1 : Math.min(1, t * 7) * (1 - t) ** 1.4); } for (const k of ['position', 'aA', 'aC']) this.g.attributes[k].needsUpdate = true; }
+  dispose() { this.scene.remove(this.pts); this.g.dispose(); this.m.dispose(); }
+}
+
+/** Ribbon buffer of tyre marks pressed into the ground. */
+export class Tracks {
+  constructor(scene, wheels, segs, snow) { this.S = segs; this.W = wheels; const n = wheels * segs * 2; this.p = new Float32Array(n * 3); this.a = new Float32Array(n * 2); this.h = new Array(wheels).fill(0); this.last = Array.from({ length: wheels }, () => null); const ix = []; for (let w = 0; w < wheels; w++) for (let s = 0; s < segs; s++) { const a = (w * segs + s) * 2, b = (w * segs + (s + 1) % segs) * 2; ix.push(a, b, a + 1, a + 1, b, b + 1); }
+    const g = this.g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 2).setUsage(THREE.DynamicDrawUsage)); g.setIndex(ix);
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { uC: { value: new THREE.Color(snow ? 0x55626f : 0x1d130b) } }, vertexShader: 'attribute vec2 aA; varying vec2 vA; varying float vS; void main(){ vA=aA; vS=float(gl_VertexID%2); vec4 m=viewMatrix*vec4(position,1.); vA.x*=1.-smoothstep(35.,75.,-m.z); gl_Position=projectionMatrix*m; }', fragmentShader: 'varying vec2 vA; varying float vS; uniform vec3 uC; void main(){ float e=abs(vS*2.-1.); float lug=.62+.38*step(.35,fract(vA.y*5.5+e*.35)); float a=vA.x*smoothstep(1.,.75,e)*lug; if(a<.01) discard; gl_FragColor=vec4(uC,a); }' });
+    this.mesh = new THREE.Mesh(g, this.m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; scene.add(this.mesh); this.scene = scene; this.d = new Float32Array(wheels); }
+  add(w, x, z, on, width, hf) { const L = this.last[w]; if (!on) { if (L) { this.put(w, L.x, L.z, L.dx, L.dz, width, 0, hf); this.last[w] = null; } return; } if (!L) { this.last[w] = { x, z, dx: 0, dz: 1, fresh: true }; return; } const dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz); if (d < 0.38) return; if (d > 5) { this.last[w] = null; return; } this.d[w] += d; if (L.fresh) this.put(w, L.x, L.z, dx / d, dz / d, width, 0, hf); this.put(w, x, z, dx / d, dz / d, width, on, hf); this.last[w] = { x, z, dx: dx / d, dz: dz / d }; }
+  put(w, x, z, dx, dz, wd, al, hf) { const h = this.h[w], k = (w * this.S + h) * 2; for (const s of [0, 1]) { const o = (s ? 1 : -1) * wd / 2, px = x + dz * o, pz = z - dx * o, i = k + s; this.p[i * 3] = px; this.p[i * 3 + 1] = hf.height(px, pz) + 0.018; this.p[i * 3 + 2] = pz; this.a[i * 2] = al * 0.42; this.a[i * 2 + 1] = this.d[w]; } this.h[w] = (h + 1) % this.S; const nx = (w * this.S + this.h[w]) * 2; this.a[nx * 2] = this.a[nx * 2 + 2] = 0; for (const s of [0, 1]) for (let q = 0; q < 3; q++) this.p[(nx + s) * 3 + q] = this.p[(k + s) * 3 + q]; this.dirty = true; }
+  flush() { if (this.dirty) { this.g.attributes.position.needsUpdate = this.g.attributes.aA.needsUpdate = true; this.dirty = false; } }
+  dispose() { this.scene.remove(this.mesh); this.g.dispose(); this.m.dispose(); }
+}
+
+export function makeSnow() { const n = 1600, p = new Float32Array(n * 3).map(() => Math.random()), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const u = { uT: { value: 0 }, uCam: { value: new THREE.Vector3() }, uS: { value: 800 } }; const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, vertexShader: 'uniform float uT,uS; uniform vec3 uCam; varying float vA; void main(){ vec3 D=vec3(36.,18.,36.); vec3 q=position*D+vec3(uT*1.8+sin(uT+position.y*20.)*.5,-uT*(1.6+position.x),uT*.6); vec3 p=uCam+mod(q-uCam,D)-D*.5; vec4 m=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; gl_PointSize=clamp(.045*uS/max(.5,-m.z),1.5,14.); vA=smoothstep(18.,9.,-m.z)*smoothstep(.5,2.,-m.z); }', fragmentShader: 'varying float vA; void main(){ float r=length(gl_PointCoord-.5); gl_FragColor=vec4(.95,.97,1.,smoothstep(.5,.15,r)*.75*vA); }' }); const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 4; o.update = (t, c, h) => { u.uT.value = t; u.uCam.value.copy(c); u.uS.value = h; }; return o; }

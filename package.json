@@ -1,0 +1,15 @@
+{
+  "name": "atv-racer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test",
+    "bake": "node tools/bake-models.mjs"
+  },
+  "devDependencies": {
+    "meshoptimizer": "^1.0.0",
+    "three": "0.186.1"
+  }
+}

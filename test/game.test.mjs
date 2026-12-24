@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { VENUES, venueById } from '../js/venues.js';
+import { buildWorld } from '../js/world.js';
+import { Vehicle, Driver, collide, STEP } from '../js/physics.js';
+import { ATVS } from '../js/specs.js';
+import { scoreLanding, jumpScore, fmt, ordinal, SERIES } from '../js/modes.js';
+
+for (const venue of VENUES) test(`rivals can lap ${venue.name}`, () => {
+  const w = buildWorld(venue), P = w.path, n = 4, rs = [];
+  for (let i = 0; i < n; i++) { const v = new Vehicle(ATVS[i], w), s = w.gridSlot(i, n); v.reset(s.x, s.z, s.yaw, s.k); v.ai = true; rs.push({ v, d: new Driver(0.5, i + 1), prog: 0, crashes: 0 }); }
+  const vs = rs.map(r => r.v); let t = 0;
+  while (t < 170 && rs.some(r => r.prog < P.len)) {
+    for (const r of rs) r.d.drive(r.v, vs, t, 0.95);
+    for (let q = 0; q < 4; q++) { for (const v of vs) v.step(STEP); for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) collide(vs[i], vs[j]); t += STEP; }
+    for (const r of rs) { const k = P.nearest(r.v.p.x, r.v.p.z, r.v.k); let d = k - r.v.k; if (d > P.n / 2) d -= P.n; if (d < -P.n / 2) d += P.n; r.prog += d * P.ds; r.v.k = k; for (const e of r.v.events) if (e.type === 'crash') r.crashes++; r.v.events.length = 0; assert.ok(Number.isFinite(r.v.p.x + r.v.p.y + r.v.p.z)); if (r.v.crashed > 2) { r.v.reset(P.x[k], P.z[k], Math.atan2(P.tx[k], P.tz[k]), k); } }
+  }
+  for (const r of rs) { assert.ok(r.prog >= P.len, `finished a lap (${r.prog | 0} of ${P.len | 0} m)`); assert.ok(r.crashes <= 1, `${r.crashes} crashes`); }
+});
+
+function jump(input, stop = Infinity) { // hit the first kicker at Skyline flat out, then hold the input
+  const w = buildWorld(venueById('skyline')), r = w.ramps[0], v = new Vehicle(ATVS[0], w); v.reset(r.x - Math.sin(r.yaw) * 34, r.z - Math.cos(r.yaw) * 34, r.yaw); v.input.gas = 1;
+  for (let i = 0; i < 1200 && v.air < 0.12; i++) v.step(STEP); assert.ok(v.air >= 0.12, 'left the ramp'); v.events.length = 0; v.input.gas = 0; v.step(STEP);
+  for (let i = 0; i < 700; i++) { Object.assign(v.input, i * STEP < stop && Math.abs(v.flip) < 5.4 ? input : { steer: 0, lean: 0, gas: 0, brake: 0 }); v.step(STEP); const e = v.events.find(q => q.type === 'land' || q.type === 'crash'); if (e) return e; }
+  throw new Error('never came down');
+}
+test('a level jump lands clean', () => { const e = jump({}, 0); assert.equal(e.type, 'land'); assert.equal(e.flips, 0); assert.ok(e.dist > 15); });
+test('holding back does a backflip', () => { const e = jump({ lean: -1 }); assert.equal(e.type, 'land'); assert.equal(e.flips, 1); assert.equal(e.back, true); });
+test('half a flip ends on your head', () => assert.equal(jump({ lean: -1 }, 0.55).type, 'crash'));
+test('gas plus stick up in the air is a Superman, and must be released to land', () => { const e = jump({ lean: 1, gas: 1 }, 0.6); assert.equal(e.type, 'land'); assert.equal(e.tricks[0].name, 'Superman'); assert.equal(jump({ lean: 1, gas: 1 }).type, 'crash'); });
+test('combos multiply and repeats fade', () => { const e = { tricks: [{ name: 'Superman', hold: 0.5 }], flips: 1, back: true, spins: 0, air: 2, clean: true, dist: 30, peak: 7 }, seen = new Map(), a = scoreLanding(e, seen), b = scoreLanding(e, seen); assert.equal(a.mult, 2); assert.ok(b.total < a.total); assert.ok(jumpScore(e, a) > a.total); });
+test('formatting and season', () => { assert.equal(fmt(65.5), '1:05.50'); assert.equal(ordinal(1), '1st'); assert.equal(ordinal(11), '11th'); for (const id of SERIES) assert.ok(venueById(id)); });
