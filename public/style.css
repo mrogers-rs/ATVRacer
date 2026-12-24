@@ -48,7 +48,7 @@ button:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
 #hud.air #gas span,#hud.air #brake span{font-size:0}#hud.air #gas span::after,#hud.air #brake span::after{font-size:22px;content:"Trick"}
 
 /* menus */
-#menu{position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(var(--st) + 20px) 20px calc(var(--sb) + 18px);pointer-events:none}
+#menu{position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(var(--st) + 20px) 20px calc(var(--sb) + 74px);pointer-events:none}
 #menu>*{pointer-events:auto}
 #menu.shade{background:linear-gradient(#1a110dd9,#1a110d99 45%,#1a110de6)}
 #menu.home{background:linear-gradient(#1a110d00 38%,#1a110dd0 66%,#1a110df2)}
@@ -78,9 +78,12 @@ h2{font:900 italic 44px/.92 "Barlow Condensed"}
 .res{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:19px}.res td{padding:7px 4px;border-bottom:1px solid #f3ece024}.res td:first-child{width:34px;font:900 italic 25px/1 "Barlow Condensed"}.res td:last-child,.res td:nth-last-child(2):not(:nth-child(2)){text-align:right}.res .me{background:var(--red)}.res .me td:first-child{padding-left:9px}
 .big{font:900 italic clamp(70px,28cqw,132px)/.8 "Barlow Condensed";margin:6px 0 4px}.note{font-weight:500;color:#e6d9c8}.scroll{overflow-y:auto;flex:1;margin:14px 0;touch-action:pan-y}
 .how{display:grid;gap:12px;font-weight:500;font-size:18px}.how b{font-weight:700;color:var(--sand)}.how table{width:100%;border-collapse:collapse;font-size:17px}.how td{padding:4px 6px 4px 0;border-bottom:1px solid #f3ece024}
-#load{position:absolute;inset:0;background:var(--soil);display:flex;flex-direction:column;justify-content:flex-end;padding:0 24px calc(var(--sb) + 44px);transition:opacity .35s}#load.off{opacity:0;pointer-events:none}#load h1{margin-bottom:26px}
+#load{position:absolute;inset:0;background:var(--soil);display:flex;flex-direction:column;justify-content:flex-end;padding:0 24px calc(var(--sb) + 80px);transition:opacity .35s}#load.off{opacity:0;pointer-events:none}#load h1{margin-bottom:26px}
 .bar{height:8px;background:#f3ece026}.bar i{display:block;height:100%;background:var(--red);transform-origin:0 0;transform:scaleX(0);transition:transform .25s}#load p{margin-top:10px;font-size:19px;color:var(--sand)}
 .pick h2{white-space:nowrap}
 @media (max-width:380px){.pick>button{width:44px}.pick h2{font-size:38px}}
 @media (max-height:720px){.home .modes button{min-height:50px;padding:6px 12px}.home .modes button:not(:first-child) span{display:none}.home .modes button:first-child{min-height:62px}h1{font-size:60px}}
+/* MikeroSoft return icon: bottom left on menus, under the pause and reset buttons while riding so the stick thumb can't hit it */
+.ms-home{position:absolute;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(var(--sb) + 12px);z-index:20;width:52px;height:52px;filter:drop-shadow(0 4px 10px #00000073)}.ms-home img{display:block;width:100%;height:100%}
+#app:has(#menu[hidden]) .ms-home{left:12px;bottom:auto;top:calc(var(--st) + 182px);width:44px;height:44px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
