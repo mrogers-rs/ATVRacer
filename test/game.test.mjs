@@ -45,3 +45,8 @@ test('half a flip ends on your head', () => assert.equal(jump({ lean: -1 }, 0.95
 test('gas plus stick up in the air is a Superman, and must be released to land', () => { const e = jump({ lean: 1, gas: 1 }, 0.6); assert.equal(e.type, 'land'); assert.equal(e.tricks[0].name, 'Superman'); assert.equal(jump({ lean: 1, gas: 1 }).type, 'crash'); });
 test('combos multiply and repeats fade', () => { const e = { tricks: [{ name: 'Superman', hold: 0.5 }], flips: 1, back: true, spins: 0, air: 2, clean: true, dist: 30, peak: 7 }, seen = new Map(), a = scoreLanding(e, seen), b = scoreLanding(e, seen); assert.equal(a.mult, 2); assert.ok(b.total < a.total); assert.ok(jumpScore(e, a) > a.total); });
 test('formatting and season', () => { assert.equal(fmt(65.5), '1:05.50'); assert.equal(ordinal(1), '1st'); assert.equal(ordinal(11), '11th'); for (const id of SERIES) assert.ok(venueById(id)); });
+test('a long engine loop keeps its level and does not repeat the short one', async () => {
+  const { unloop } = await import('../public/js/enginesynth.js'), sr = 32000, n = 40000, cyc = 100, d = new Float32Array(n).map((_, i) => { const t = (i * cyc / n) % 1, c = Math.floor(i * cyc / n); return Math.sin(6.283 * t * 3 + Math.sin(c * 7.7)) * Math.exp(-t * 3) * (1 + 0.2 * Math.sin(6.283 * i / n)); });
+  const y = unloop(d, cyc, 9, sr, 3); assert.ok(Math.abs(y.length / sr - 9) < 0.1); const lv = []; for (let i = 0; i + 4000 <= y.length; i += 4000) { let s = 0; for (let k = 0; k < 4000; k++) s += y[i + k] ** 2; lv.push(Math.sqrt(s / 4000)); }
+  assert.ok(Math.max(...lv) / Math.min(...lv) < 1.15, 'level'); let xy = 0, xx = 0; for (let i = 0; i < n; i++) { xy += y[i] * y[i + n]; xx += y[i] ** 2; } assert.ok(xy / xx < 0.97, 'no exact repeat');
+});

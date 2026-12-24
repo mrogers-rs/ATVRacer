@@ -30,3 +30,21 @@ export function engineLoop(type, rpm, load, tone, sr, seed = 1) {
   for (let i = 0; i < n; i++) { const ph = i / per % 1, suck = 0.35 + 0.65 * Math.max(0, Math.sin(ph * 2 * Math.PI)); out[i] += ro[i] * suck * (0.12 + 0.5 * load) * (0.4 + hi) + hiss[i] * 0.05 * (0.4 + hi) + T.whine * hi * (Math.sin(2 * Math.PI * g1 * i / n) * 0.5 + Math.sin(2 * Math.PI * g2 * i / n) * 0.3); }
   let rms = 0; for (const v of out) rms += v * v; rms = Math.sqrt(rms / n) || 1; const g = 0.27 / rms; for (let i = 0; i < n; i++) out[i] = Math.tanh(out[i] * g * (load ? 1.35 : 1)) * 0.85; return out;
 }
+
+/** Turn a short engine loop into a long one that never settles into a pattern.
+ *  d holds `cycles` firing cycles. Short runs of them are re-ordered, joined in step where they match best, then levelled. */
+export function unloop(d, cycles, sec, sr, seed = 1) {
+  const n = d.length, C = n / cycles, T = Math.max(cycles, Math.round(sec * sr / C)), L = Math.round(T * C), out = new Float32Array(L), X = Math.round(C * 0.5); let a = seed >>> 0;
+  const r = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const at = c => Math.round((((c % cycles) + cycles) % cycles) * C);
+  const match = (p, q) => { const i0 = at(p), j0 = at(q); let xy = 0, xx = 1e-9, yy = 1e-9; for (let i = 0; i < X; i += 3) { const x = d[(i0 + i) % n], y = d[(j0 + i) % n]; xy += x * y; xx += x * x; yy += y * y; } return xy / Math.sqrt(xx * yy); };
+  let src = 0, pos = 0;
+  while (pos < T) {
+    let run = 4 + (r() * 8 | 0); if (T - pos - run < 4) run = T - pos; const i0 = at(src), o0 = Math.round(pos * C), len = Math.round((pos + run) * C) - o0;
+    for (let i = 0; i < len + X; i++) out[(o0 + i) % L] += d[(i0 + i) % n] * (i < X ? i / X : i >= len ? 1 - (i - len) / X : 1);
+    pos += run; const end = src + run; let best = -2, pick = end; if (T - pos > 0) for (let t = 0; t < 7; t++) { const q = r() * cycles | 0; if (Math.abs(q - (end % cycles)) < 2) continue; const m = match(end, q) + (T - pos < 12 ? match(q + T - pos, 0) * 0.5 : 0); if (m > best) { best = m; pick = q; } } src = pick;
+  }
+  // level slow swells so nothing marks the place where it starts again
+  const W = Math.round(Math.max(0.07 * sr, C * 4)), H = W >> 1; let s = 0, tot = 0; const env = new Float32Array(L); for (let i = 0; i < L; i++) tot += out[i] * out[i]; for (let i = -H; i < H; i++) s += out[(i + L) % L] ** 2; for (let i = 0; i < L; i++) { env[i] = Math.sqrt(Math.max(s, 1e-9) / (2 * H)); s += out[(i + H) % L] ** 2 - out[(i - H + L) % L] ** 2; }
+  const mean = Math.sqrt(tot / L); let src2 = 0; for (let i = 0; i < n; i++) src2 += d[i] * d[i]; const target = Math.sqrt(src2 / n); for (let i = 0; i < L; i++) out[i] *= target / mean * Math.min(1.6, Math.max(0.6, mean / env[i])); return out;
+}
