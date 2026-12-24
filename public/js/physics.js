@@ -138,8 +138,8 @@ export class Vehicle {
     const cap = this.ai ? 60 : 8.5, A = x => clamp(x, -cap, cap);
     // the stick only trims (nose up/down, small whip); keeping it at full travel commits to a flip or spin
     this.flipT = !hold && Math.abs(input.lean) > 0.85 ? this.flipT + dt : 0; this.whipT = !hold && Math.abs(input.steer) > 0.85 ? this.whipT + dt : 0;
-    const flip = this.flipT > 0.3, whip = !flip && this.whipT > 0.4, air = this.spec.air;
-    if (flip) T(this.left, A((Math.sign(input.lean) * 4.3 * air - wx) * 5) * I[0]);
+    const flip = this.flipT > 0.28, whip = !flip && this.whipT > 0.4, air = this.spec.air;
+    if (flip) T(this.left, clamp((Math.sign(input.lean) * 4.65 * air ** 0.65 - wx) * 5, -11, 11) * I[0]);
     if (whip) T(this.up, A((Math.sign(input.steer) * 3.1 * air - wy) * 4) * I[1]);
     if (hold) return;
     // self-levelling toward the landing slope
