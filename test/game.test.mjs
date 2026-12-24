@@ -50,3 +50,7 @@ test('a long engine loop keeps its level and does not repeat the short one', asy
   const y = unloop(d, cyc, 9, sr, 3); assert.ok(Math.abs(y.length / sr - 9) < 0.1); const lv = []; for (let i = 0; i + 4000 <= y.length; i += 4000) { let s = 0; for (let k = 0; k < 4000; k++) s += y[i + k] ** 2; lv.push(Math.sqrt(s / 4000)); }
   assert.ok(Math.max(...lv) / Math.min(...lv) < 1.15, 'level'); let xy = 0, xx = 0; for (let i = 0; i < n; i++) { xy += y[i] * y[i + n]; xx += y[i] ** 2; } assert.ok(xy / xx < 0.97, 'no exact repeat');
 });
+test('dust never reaches the graphics chip with an invalid opacity or size', async () => {
+  const { Particles } = await import('../public/js/fx.js'), P = new Particles({ add() {} }, 0x886644);
+  for (let f = 0; f < 900; f++) { if (f % 2) P.puff(0, 1, 0, 0, 0, 0, 0.6, 0.2); if (f % 5 === 0) P.emit(0, 5, 0, 0, 0, 0, 0.05, 0, 0.7, 1, 1); P.update(1 / 60 + (f % 7) * 0.004, { height: () => 0 }, 800); for (const b of [P.a, P.p, P.c]) assert.ok(b.every(Number.isFinite), 'frame ' + f); }
+});

@@ -31,7 +31,7 @@ export class Venue3D {
   }
   extrude(prof, uvScale = 1) { // sweep a profile [[offset, y], ...] around the ring, flat-shaded per segment
     const p = [], n = [], u = [], ix = []; const rings = prof.map(([o]) => this.ring(o)), m = rings[0].length; const per = [0]; for (let i = 0; i < m; i++) { const a = rings[0][i], b = rings[0][(i + 1) % m]; per.push(per[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
-    for (let s = 0; s < prof.length - 1; s++) { const [o0, y0] = prof[s], [o1, y1] = prof[s + 1], L = Math.hypot(o1 - o0, y1 - y0), nr = -(y1 - y0) / L, ny = (o1 - o0) / L, k = p.length / 3; for (let i = 0; i <= m; i++) for (const [R, y, v] of [[rings[s], y0, 0], [rings[s + 1], y1, 1]]) { const q = R[i % m]; p.push(q[0], y, q[1]); n.push(q[2] * nr, ny, q[3] * nr); u.push(per[i] * uvScale, v); } for (let i = 0; i < m; i++) { const a = k + i * 2; ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } }
+    for (let s = 0; s < prof.length - 1; s++) { const [o0, y0] = prof[s], [o1, y1] = prof[s + 1], L = Math.hypot(o1 - o0, y1 - y0), nr = -(y1 - y0) / L, ny = (o1 - o0) / L, k = p.length / 3; if (L < 1e-6) continue; for (let i = 0; i <= m; i++) for (const [R, y, v] of [[rings[s], y0, 0], [rings[s + 1], y1, 1]]) { const q = R[i % m]; p.push(q[0], y, q[1]); n.push(q[2] * nr, ny, q[3] * nr); u.push(per[i] * uvScale, v); } for (let i = 0; i < m; i++) { const a = k + i * 2; ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); return g;
   }
   bowl(quality) {
