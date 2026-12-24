@@ -26,7 +26,7 @@ export class Vehicle {
     this.p = new Vector3(); this.v = new Vector3(); this.q = new Quaternion(); this.w = new Vector3();
     this.up = new Vector3(0, 1, 0); this.fwd = new Vector3(0, 0, 1); this.left = new Vector3(1, 0, 0);
     this.comp = [0.1, 0.1, 0.1, 0.1]; this.hit = [true, true, true, true]; this.spin = [0, 0, 0, 0]; this.slip = 0; this.wheelspin = 0;
-    this.input = { steer: 0, lean: 0, gas: 0, brake: 0 }; this.steer = 0; this.lean = 0; this.flipT = 0; this.rpm = 0.15; this.gear = 1; this.events = []; this.ai = false;
+    this.input = { steer: 0, lean: 0, gas: 0, brake: 0 }; this.steer = 0; this.lean = 0; this.flipT = this.whipT = 0; this.assist = false; this.rpm = 0.15; this.gear = 1; this.events = []; this.ai = false;
     this.k = 0; this.prog = 0; this.reset(0, 0, 0);
   }
   reset(x, z, yaw, k) {
@@ -42,7 +42,7 @@ export class Vehicle {
 
   step(dt) {
     const { p, v, q, w, up, fwd, left, spec, world, input } = this, hf = world.hf;
-    this.axes(); this.steer = damp(this.steer, input.steer, 11, dt); this.lean = damp(this.lean, input.lean * Math.abs(input.lean) ** 0.6, 7, dt);
+    this.axes(); this.steer = damp(this.steer, this.assist && this.grounded && !this.crashed ? this.guide(input.steer) : input.steer, this.ai ? 11 : 8, dt); this.lean = damp(this.lean, input.lean * Math.abs(input.lean) ** 0.6, 7, dt);
     const crashed = this.crashed > 0, vf = v.dot(fwd), sp = Math.abs(vf);
     _acc.set(0, -G, 0); _tau.set(0, 0, 0); // world-space force and torque accumulators
     let contacts = 0, rear = 0, impact = 0, slip = 0;
@@ -72,7 +72,7 @@ export class Vehicle {
       if (!W.front) fl += gas * spec.accel * 0.5 * Math.max(0, 1 - Math.pow(Math.max(0, vl) / spec.top, 1.7));
       if (brake) { if (vl > 0.6) fl -= brake * 3.4; else if (!W.front && !crashed) fl -= brake * 2.2 * clamp(1 + vl / 6); }
       fl -= vl * (0.012 + (gas < 0.05 ? 0.07 : 0));
-      let fs = -vs * (W.front ? 2.1 : gas > 0.5 && Math.abs(this.steer) > 0.6 ? 1.45 : 1.85) * (crashed ? 0.4 : 1);
+      let fs = -vs * (W.front ? 2.1 : gas > 0.5 && Math.abs(this.steer) > 0.6 ? (this.ai ? 1.45 : 1.65) : 1.85) * (crashed ? 0.4 : 1);
       const lim = mu * load, m = Math.hypot(fl * 0.55, fs); if (m > lim) { const s = lim / m; fl *= lerp(1, s, 0.6); fs *= s; }
       if (!W.front) slip = Math.max(slip, Math.abs(vs));
       _F.copy(_f).multiplyScalar(fl).addScaledVector(_s, fs); _acc.add(_F);
@@ -84,9 +84,9 @@ export class Vehicle {
     const wx = w.dot(left), wy = w.dot(up), wz = w.dot(fwd), T = (axis, a) => _tau.addScaledVector(axis, a);
     if (contacts && !crashed) {
       const frac = contacts / 4, aLat = 13.5 * spec.handling * world.grip;
-      let want = this.steer * Math.min(sp * 0.62, aLat / Math.max(sp, 1), 2.7) * (vf < -0.5 ? -1 : 1);
-      if (brake > 0.3 && sp > 6) want *= 1.35;
-      T(up, clamp((want - wy) * 10, -22, 22) * I[1] * Math.max(0.35, frac));
+      let want = this.steer * Math.min(sp * 0.62, aLat / Math.max(sp, 1), this.ai ? 2.7 : 2.2) * (vf < -0.5 ? -1 : 1);
+      if (brake > 0.3 && sp > 6) want *= this.ai ? 1.35 : 1.2;
+      T(up, clamp((want - wy) * (this.ai ? 10 : 8), -22, 22) * I[1] * Math.max(0.35, frac));
       T(left, this.lean * 1.2 * (vf > 1 ? 1 : 0.2) - wx * 1.4 * frac); T(fwd, -wz * 1.3 * frac);
       // keep wheelies and stoppies from looping out
       hf.normal(p.x, p.z, _n, 1); const pitch = fwd.dot(_n); if (pitch > 0.5 && vf > 0) T(left, (pitch - 0.5) * 26); if (pitch < -0.45) T(left, (pitch + 0.45) * 26);
@@ -104,7 +104,7 @@ export class Vehicle {
       if (!crashed) this.airControl(dt, wx, wy, wz, T);
       this.flip += wx * dt; this.spinY += wy * dt;
     }
-    if (contacts) this.flipT = 0;
+    if (contacts) this.flipT = this.whipT = 0;
     this.grounded = contacts;
     if (crashed) { this.crashed += dt; w.multiplyScalar(Math.exp(-0.7 * dt)); }
     // integrate
@@ -120,25 +120,37 @@ export class Vehicle {
     if (!Number.isFinite(p.x + p.y + p.z + q.w)) { const k = this.k, P = world.path; this.reset(P.x[k], P.z[k], Math.atan2(P.tx[k], P.tz[k]), k); }
   }
 
+  /** Player steering help on a track: a gentle pull toward the centre line, and less bite when already turned past it. */
+  guide(stick) {
+    const { p, world } = this, P = world.path, sp = this.speed, lat = P.lateral(this.k, p.x, p.z), hw = P.hw[this.k]; if (sp < 2.5 || Math.abs(lat) > hw + 9) return stick;
+    const k = P.wrap(this.k + Math.round((6 + sp * 0.55) / P.ds)), aim = clamp(lat, -hw, hw) * 0.35, err = angleDiff(Math.atan2(P.x[k] + P.tz[k] * aim - p.x, P.z[k] - P.tx[k] * aim - p.z), this.yaw);
+    if (Math.abs(err) > 1.9) return stick; // riding the wrong way: leave it alone
+    const M = Math.min(sp * 0.62, 13.5 * this.spec.handling * world.grip / sp, 2.2), pull = clamp(err * 1.7, -0.24, 0.24) / M;
+    let bend = 0; for (let i = 0; i < 4; i++) bend = Math.max(bend, Math.abs(P.k[P.wrap(this.k + Math.round((sp * 0.28 * i) / P.ds))])); const bite = clamp((bend * sp * 1.25 + 0.5) / M, 0.4, 1); // full stick is only as sharp as the corner needs
+    const past = stick * err < 0 ? 1 - 0.8 * clamp((Math.abs(err) - 0.06) / 0.35) : 1;
+    return clamp(stick * past * bite + pull * (1 - 0.5 * Math.abs(stick)), -1, 1);
+  }
+
   airControl(dt, wx, wy, wz, T) {
     const { input, trick } = this, hold = trick && trick.t > 0.05;
     const lean = hold ? 0 : this.lean, st = hold ? 0 : this.steer;
-    // up/down only trims the nose; keeping the stick at full travel commits to a flip
-    this.flipT = !hold && Math.abs(input.lean) > 0.85 ? this.flipT + dt : 0; const commit = clamp((this.flipT - 0.3) / 0.2);
-    if (commit > 0) T(this.left, clamp(Math.sign(input.lean) * 5.4 * this.spec.air * commit - wx, -6, 6) * 6 * I[0]);
-    if (Math.abs(st) > 0.3) { T(this.up, (st * 3.3 * this.spec.air - wy) * 5 * I[1]); T(this.fwd, (-st * 0.9 - wz) * 4 * I[2]); }
-    // self-levelling toward the landing slope when the stick is centred
-    const free = commit === 0, straight = Math.abs(st) <= 0.3;
-    if ((free || straight) && !hold) {
-      const { p, v, up, fwd } = this, hf = this.world.hf; let t = 0, y = p.y, vy = v.y;
-      while (t < 2.4) { t += 0.08; vy -= G * 0.08; y += vy * 0.08; if (y - COM_H < hf.height(p.x + v.x * t, p.z + v.z * t)) break; }
-      hf.normal(p.x + v.x * t, p.z + v.z * t, _n, 1.2);
-      _t.crossVectors(up, _n); if (up.dot(_n) < -0.95) _t.copy(this.left);
-      const inv = clamp((up.y + 1) / 2, 0.25, 1), gain = (this.ai ? 26 : 17) * inv, soon = clamp(1.5 - t * 0.6, 0.5, 1);
-      if (free) T(this.left, ((_t.dot(this.left) + lean * 0.3) * gain * soon - wx * 6) * I[0]);
-      if (straight) { T(fwd, (_t.dot(fwd) * gain * soon - wz * 6) * I[2]);
-        const hv = Math.hypot(v.x, v.z); if (hv > 3 && up.y > 0.3) T(this.up, (clamp(angleDiff(Math.atan2(v.x, v.z), this.yaw), -1, 1) * 9 - wy * 5) * I[1]); else T(this.up, -wy * 3 * I[1]); }
-    }
+    // A quad is heavy: angular acceleration is capped, so rotation builds slowly and carries on after you let go.
+    const cap = this.ai ? 60 : 8.5, A = x => clamp(x, -cap, cap);
+    // the stick only trims (nose up/down, small whip); keeping it at full travel commits to a flip or spin
+    this.flipT = !hold && Math.abs(input.lean) > 0.85 ? this.flipT + dt : 0; this.whipT = !hold && Math.abs(input.steer) > 0.85 ? this.whipT + dt : 0;
+    const flip = this.flipT > 0.3, whip = !flip && this.whipT > 0.4, air = this.spec.air;
+    if (flip) T(this.left, A((Math.sign(input.lean) * 4.3 * air - wx) * 5) * I[0]);
+    if (whip) T(this.up, A((Math.sign(input.steer) * 3.1 * air - wy) * 4) * I[1]);
+    if (hold) return;
+    // self-levelling toward the landing slope
+    const { p, v, up, fwd } = this, hf = this.world.hf; let t = 0, y = p.y, vy = v.y;
+    while (t < 2.4) { t += 0.08; vy -= G * 0.08; y += vy * 0.08; if (y - COM_H < hf.height(p.x + v.x * t, p.z + v.z * t)) break; }
+    hf.normal(p.x + v.x * t, p.z + v.z * t, _n, 1.2);
+    _t.crossVectors(up, _n); if (up.dot(_n) < -0.95) _t.copy(this.left);
+    const inv = clamp((up.y + 1) / 2, 0.25, 1), gain = (this.ai ? 26 : 17) * inv, soon = clamp(1.5 - t * 0.6, 0.5, 1);
+    if (!flip) T(this.left, A((_t.dot(this.left) + lean * 0.22) * gain * soon - wx * 6) * I[0]);
+    T(fwd, A((_t.dot(fwd) - st * 0.1) * gain * soon - wz * 6) * I[2]);
+    if (!whip) { const hv = Math.hypot(v.x, v.z); if (hv > 3 && up.y > 0.3) T(this.up, A(clamp(angleDiff(Math.atan2(v.x, v.z), this.yaw) + st * 0.3, -1, 1) * 9 - wy * 5) * I[1]); else T(this.up, -wy * 3 * I[1]); }
   }
 
   trickInput(dt) {

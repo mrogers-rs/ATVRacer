@@ -27,6 +27,12 @@ function jump(input, stop = Infinity) { // hit the first kicker at Skyline flat 
 test('a level jump lands clean', () => { const e = jump({}, 0); assert.equal(e.type, 'land'); assert.equal(e.flips, 0); assert.ok(e.dist > 15); });
 test('holding back does a backflip', () => { const e = jump({ lean: -1 }); assert.equal(e.type, 'land'); assert.equal(e.flips, 1); assert.equal(e.back, true); });
 test('a light or brief pull only trims the nose', () => { for (const e of [jump({ lean: -0.7 }), jump({ lean: 0.7 }), jump({ lean: -1 }, 0.3)]) { assert.equal(e.type, 'land'); assert.equal(e.flips, 0); } });
+test('a steering jab settles back onto the track', () => {
+  const w = buildWorld(venueById('redmesa')), P = w.path, v = new Vehicle(ATVS[0], w), s = w.gridSlot(0, 1); v.reset(s.x, s.z, s.yaw, s.k); v.assist = true; v.v.copy(v.fwd).multiplyScalar(15);
+  for (let t = 0; t < 2.5; t += STEP) { v.input.gas = 0.4; v.input.steer = t > 0.2 && t < 0.6 ? 1 : 0; v.step(STEP); v.k = P.nearest(v.p.x, v.p.z, v.k); }
+  assert.ok(Math.abs(P.lateral(v.k, v.p.x, v.p.z)) < P.hw[v.k], 'still on the track');
+});
+test('the quad is too heavy to whip round on a short push', () => { const e = jump({ steer: 1 }, 0.5); assert.equal(e.type, 'land'); assert.equal(e.spins, 0); });
 test('half a flip ends on your head', () => assert.equal(jump({ lean: -1 }, 0.95).type, 'crash'));
 test('gas plus stick up in the air is a Superman, and must be released to land', () => { const e = jump({ lean: 1, gas: 1 }, 0.6); assert.equal(e.type, 'land'); assert.equal(e.tricks[0].name, 'Superman'); assert.equal(jump({ lean: 1, gas: 1 }).type, 'crash'); });
 test('combos multiply and repeats fade', () => { const e = { tricks: [{ name: 'Superman', hold: 0.5 }], flips: 1, back: true, spins: 0, air: 2, clean: true, dist: 30, peak: 7 }, seen = new Map(), a = scoreLanding(e, seen), b = scoreLanding(e, seen); assert.equal(a.mult, 2); assert.ok(b.total < a.total); assert.ok(jumpScore(e, a) > a.total); });

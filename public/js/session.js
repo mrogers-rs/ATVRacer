@@ -35,7 +35,7 @@ export class Session {
       const start = -(((w.path.finishS / w.path.ds - s.k) % w.path.n + w.path.n) % w.path.n) * w.path.ds; const r = { v, quad, me, name: me ? 'You' : rv.name, prog: start, base: start, lap: 0, done: 0, out: false, off: 0, lapStart: 0, best: null, laps: [], dirt: 0 };
       if (!me) { v.ai = true; r.driver = new Driver(clamp(d.skill + (i - 3) * 0.06, 0, 1), i * 1.37 + cfg.venue.seed); r.react = 0.05 + ((i * 7) % 5) * 0.07; } this.racers.push(r);
     }
-    this.me = this.racers[0]; this.player = this.me.v; this.laps = cfg.laps || cfg.venue.laps; this.camYaw = this.player.yaw; this.trail = [];
+    this.me = this.racers[0]; this.player = this.me.v; this.player.assist = !this.freeRoam; this.laps = cfg.laps || cfg.venue.laps; this.camYaw = this.player.yaw; this.trail = [];
     if (cfg.mode === 'freestyle') this.left = 120; if (cfg.mode === 'knockout') this.left = 40;
     if (cfg.mode === 'trial') { this.ghostData = this.app.store.ghost(cfg.venue.id); this.rec = []; if (this.ghostData) this.makeGhost(); }
   }
