@@ -51,7 +51,7 @@ Connect the repository, leave the build command empty and set the output directo
 - `js/physics.js` vehicle physics, tricks and AI, `js/specs.js` ATVs, paints and rivals
 - `js/atvmodel.js`, `js/rider.js` sculpted models. After changing them run `npm install` and `npm run bake` to regenerate `assets/models.txt`
 - `js/terrain.js`, `js/scenery.js`, `js/stadium.js`, `js/stage.js`, `js/fx.js` rendering
-- `js/audio.js`, `js/enginesynth.js` sound, all synthesised at run time
+- `js/audio.js`, `js/enginesynth.js` sound. Engines and crowd come from field recordings (`tools/build-sounds.py`), impacts and surface noise are synthesised
 
 ```bash
 npm test
@@ -61,6 +61,7 @@ npm test
 
 - [three.js](https://threejs.org), MIT
 - Ground textures and skies: Texture Haven, CC0 Textures and HDRI Haven (now Poly Haven and ambientCG), CC0, by way of the `aframe-enviropacks` package
+- Engine and crowd recordings from Freesound, all CC0: QUAD ride (monosfera), Yamaha Tenere 250 (Singular_Estudio), CRM 250 onboard (martian), Harley Davidson RoadKing (valeriocn), Millerntor Stadium crowd (itmightgetloud)
 - Barlow Condensed, SIL Open Font License (`assets/fonts/OFL.txt`)
 
 Riders, machines, venues and sponsors are fictional.

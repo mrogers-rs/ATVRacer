@@ -1,4 +1,4 @@
-// Web Audio mixer: layered engine loops, surface and impact sounds, crowd and ambience.
+// Web Audio mixer: layered engine loops from field recordings (synthesised if they cannot load), surface and impact sounds, crowd and ambience.
 import { engineLoop } from './enginesynth.js';
 import { clamp, rng } from './util.js';
 const BANDS = [0.16, 0.3, 0.48, 0.7, 0.96];
@@ -37,10 +37,20 @@ export class Audio {
   loop(name, out = this.sfx, rate = 1) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; s.buffer = this.buf[name]; s.loop = true; s.playbackRate.value = rate; g.gain.value = 0; s.connect(f).connect(g).connect(out); s.start(0, Math.random() * s.buffer.duration); return { s, g: g.gain, f: f.frequency, rate: s.playbackRate, stop: () => { s.stop(); g.disconnect(); } }; }
   tone(f, dur, vol = 0.2, type = 'square') { if (!this.ctx) return; const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + dur); }
   click() { this.play('clunk', 0.16, 1.7); }
-  async prepare(engine) { if (!this.ctx) return; const key = JSON.stringify(engine); if (!this.loops.has(key)) { const sr = this.ctx.sampleRate, set = []; for (const b of BANDS) { const rpm = Math.max(engine.idle, b * engine.red); for (const load of [1, 0]) { const d = engineLoop(engine.type, rpm, load, engine.tone, sr, 3 + rpm | 0), buf = this.ctx.createBuffer(1, d.length, sr); buf.copyToChannel(d, 0); set.push({ buf, rpm, load }); } await yieldFrame(); } this.loops.set(key, set); } return this.loops.get(key); }
+  /** Fetch the recorded loops early; decoding waits for the audio context. */
+  preload() { return this.pack ||= fetch(new URL('../assets/sounds.json', import.meta.url)).then(r => r.json()).catch(() => null); }
+  async samples() {
+    if (this.sampled) return; this.sampled = true; const p = await this.preload(); if (!p) return;
+    try {
+      const raw = atob(p.mp3), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i); const all = await new Promise((ok, no) => this.ctx.decodeAudioData(u8.buffer, ok, no)), sr = all.sampleRate, src = all.getChannelData(0);
+      // every loop is stored with wrapped margins, so any window of its exact length is seamless
+      for (const m of p.loops) { const a = Math.round(m.at * sr), n = Math.round(m.len * sr), b = this.ctx.createBuffer(1, n, sr); b.copyToChannel(src.subarray(a, a + n), 0); if (m.rpm) { if (!this.loops.has(m.n)) this.loops.set(m.n, []); this.loops.get(m.n).push({ buf: b, rpm: m.rpm, load: m.load }); } else this.buf[m.n] = b; }
+    } catch (e) { console.warn('Recorded sounds unavailable, using synthesis', e); }
+  }
+  async prepare(spec) { if (!this.ctx) return; const engine = spec.engine, key = spec.id; if (!this.loops.has(key)) { const sr = this.ctx.sampleRate, set = []; for (const b of BANDS) { const rpm = Math.max(engine.idle, b * engine.red); for (const load of [1, 0]) { const d = engineLoop(engine.type, rpm, load, engine.tone, sr, 3 + rpm | 0), buf = this.ctx.createBuffer(1, d.length, sr); buf.copyToChannel(d, 0); set.push({ buf, rpm, load }); } await yieldFrame(); } this.loops.set(key, set); } return this.loops.get(key); }
 
   async start(spec, venue, rivals = []) {
-    if (!this.ctx) return; this.stop(); const token = this.token = {}; const set = await this.prepare(spec.engine); const rs = []; for (const r of rivals) rs.push(await this.prepare(r.engine)); if (this.token !== token) return; const c = this.ctx;
+    if (!this.ctx) return; this.stop(); const token = this.token = {}; await this.samples(); const set = await this.prepare(spec); const rs = []; for (const r of rivals) rs.push(await this.prepare(r)); if (this.token !== token) return; const c = this.ctx;
     const bus = c.createGain(), lp = c.createBiquadFilter(); bus.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 9000; lp.connect(bus).connect(this.world); bus.gain.setTargetAtTime(0.62, c.currentTime, 0.25);
     this.eng = { spec: spec.engine, bus, lp, v: set.map(q => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = q.buf; s.loop = true; g.gain.value = 0; s.connect(g).connect(lp); s.start(0, Math.random() * q.buf.duration); return { ...q, s, g: g.gain }; }), load: 0 };
     this.rivals = rivals.map((r, i) => { const q = rs[i][4], q0 = rs[i][1 * 2], s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : null, f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2000; s.buffer = q.buf; s.loop = true; g.gain.value = 0; s.connect(f).connect(g); if (p) g.connect(p).connect(this.world); else g.connect(this.world); s.start(0, Math.random()); return { s, g: g.gain, p: p?.pan, f: f.frequency, rpm: q.rpm, e: r.engine, d: 40 }; });
@@ -49,7 +59,7 @@ export class Audio {
     this.wet.gain.setTargetAtTime(a === 'crowd' ? 0.34 : 0.05, c.currentTime, 0.2); this.cheerV = 0;
   }
   stop() { this.token = null; if (!this.ctx) return; const t = this.ctx.currentTime; if (this.eng) { const e = this.eng; e.bus.gain.setTargetAtTime(0, t, 0.06); setTimeout(() => { e.v.forEach(q => q.s.stop()); e.bus.disconnect(); }, 400); this.eng = null; } for (const r of this.rivals) { r.g.setTargetAtTime(0, t, 0.05); r.s.stop(t + 0.4); } this.rivals = []; if (this.L) { Object.values(this.L).forEach(l => l.stop()); this.L = null; } this.amb.forEach(l => { l.g.cancelScheduledValues(t); l.g.setTargetAtTime(0, t, 0.15); l.s.stop(t + 1); }); this.amb = []; this.crowd = null; }
-  cheer(a = 1) { if (!this.crowd) return; this.cheerV = Math.min(1.4, this.cheerV + a); }
+  cheer(a = 1) { if (!this.crowd) return; this.cheerV = Math.min(1.4, this.cheerV + a); const t = this.ctx.currentTime; if (this.buf.cheer && a > 0.25 && t - (this.cheerT || -9) > 3) { this.cheerT = t; this.play('cheer', Math.min(1, a) * 0.8, 0.96 + Math.random() * 0.08, this.master); } }
 
   /** v: player Vehicle; others: Vehicles in the same order as the rivals passed to start(); cam: camera. */
   update(v, others, cam, dt, t) {
