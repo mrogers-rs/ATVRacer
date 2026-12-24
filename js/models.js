@@ -1,9 +1,10 @@
-// Loads the baked geometry pack (assets/models.bin). Regenerate it with: npm run bake
+// Loads the baked geometry pack (assets/models.txt). Regenerate it with: npm run bake
 import * as THREE from 'three';
 const store = new Map();
 export const models = name => { const g = store.get(name); if (!g) throw new Error('Missing model ' + name); return g; };
-export async function loadModels(url = new URL('../assets/models.bin', import.meta.url)) {
-  const buf = await (await fetch(url)).arrayBuffer(), dv = new DataView(buf), hl = dv.getUint32(0, true);
+export async function loadModels(url = new URL('../assets/models.txt', import.meta.url)) {
+  const raw = atob((await (await fetch(url)).text()).trim()), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i); // base64, since some hosts only serve text and images
+  const buf = bytes.buffer, dv = new DataView(buf), hl = dv.getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let o = 4 + hl; o = (o + 3) & ~3; const base = o;
   for (const m of head) {
     const g = new THREE.BufferGeometry(), n = m.verts, at = (T, off, len) => new T(buf, base + off, len);

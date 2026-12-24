@@ -49,7 +49,7 @@ Connect the repository, leave the build command empty and set the output directo
 - `js/main.js` app shell, `js/session.js` one race or outing, `js/modes.js` rules and scoring, `js/ui.js` menus and HUD
 - `js/venues.js` venue definitions, `js/world.js` terrain and track generation
 - `js/physics.js` vehicle physics, tricks and AI, `js/specs.js` ATVs, paints and rivals
-- `js/atvmodel.js`, `js/rider.js` sculpted models. After changing them run `npm install` and `npm run bake` to regenerate `assets/models.bin`
+- `js/atvmodel.js`, `js/rider.js` sculpted models. After changing them run `npm install` and `npm run bake` to regenerate `assets/models.txt`
 - `js/terrain.js`, `js/scenery.js`, `js/stadium.js`, `js/stage.js`, `js/fx.js` rendering
 - `js/audio.js`, `js/enginesynth.js` sound, all synthesised at run time
 

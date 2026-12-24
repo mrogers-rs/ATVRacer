@@ -140,7 +140,7 @@ function swingarm(hero) { // pivot at origin, axle at z = -0.32
   b.rod([0.14, 0.083, -0.32], [0.14, 0.03, 0.1], 0.006, 'black', false, 5); b.rod([0.14, -0.083, -0.32], [0.14, -0.02, 0.1], 0.006, 'black', false, 5); return b.geometry();
 }
 
-/** All mesh recipes, evaluated by tools/bake-models.mjs into assets/models.bin. */
+/** All mesh recipes, evaluated by tools/bake-models.mjs into assets/models.txt. */
 export function atvRecipes(hero) {
   const o = { steer: () => steering(hero), wf: () => wheel(true, hero), wr: () => wheel(false, hero), arm, shock: () => shock(hero), swing: () => swingarm(hero) };
   for (const k of Object.keys(STYLES)) o['body_' + k] = () => chassis(STYLES[k], hero); return o;
